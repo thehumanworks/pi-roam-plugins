@@ -1,0 +1,13 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "nothumanwork.persistent",
+  "version": "0.3.0",
+  "title": "Persistent reasoning",
+  "description": "Give GPT-6.3 Astra a per-turn deadline and local clock with Sign in with ChatGPT. Off by default.",
+  "requires": [
+    "pi.harness",
+    "pi.providers",
+    "pi.sessions",
+    "pi.transcript"
+  ]
+}
