@@ -1,0 +1,65 @@
+/* The scheduled tasks' form, view and app. Elanor's tokens only. */
+
+.page {
+	block-size: 100%;
+	box-sizing: border-box;
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+	padding-block-end: max(var(--semantic-dimension-space-padding-medium), var(--safe-area-inset-bottom, 0px));
+}
+
+.prompt {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.days {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.clock {
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	color-scheme: inherit;
+	font: var(--semantic-typography-ui-primary);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+}
+
+.said {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* The line after a run's answer: quiet, as the answer's own foot is. */
+.note {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.note > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}

@@ -1,0 +1,19 @@
+{
+	"name": "pi-roam-plugins",
+	"private": true,
+	"type": "module",
+	"description": "The tools the plugins here are checked and tested with; each plugin installs its own dependencies",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.11.0",
+		"@testing-library/dom": "10.4.2",
+		"@testing-library/user-event": "14.6.14",
+		"@types/node": "22.19.19",
+		"@types/react": "19.2.14",
+		"jsdom": "31.0.1",
+		"typescript": "7.1.1-rc"
+	}
+}

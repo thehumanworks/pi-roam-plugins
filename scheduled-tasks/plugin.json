@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "nothumanwork.scheduled",
+	"version": "0.2.0",
+	"title": "Scheduled tasks",
+	"description": "Prompts that run on a schedule: each run starts a new session where the task lives, or returns to the chat it was made in.",
+	"icon": "calendar_month",
+	"requires": ["pi.sessions", "pi.transcript"]
+}

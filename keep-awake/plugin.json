@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "nothumanwork.awake",
+	"version": "0.1.0",
+	"title": "Keep awake",
+	"description": "A switch that stops this Pi's computer from going to sleep on its own while Pi is running.",
+	"icon": "bolt"
+}
