@@ -1,12 +1,16 @@
 # Workflows
 
-In **Plugins → Add plugin**, enter `git:github.com/thehumanworks/pi-roam-plugins@workflows-v0.1.0`.
+In **Plugins → Add plugin**, enter `git:github.com/thehumanworks/pi-roam-plugins@workflows-v0.1.1`.
 This tag contains Workflows alone. Alternatively, unpack the ready-to-use folder from the GitHub release and add its full path.
 
 Open **Workflows → Text pass-through → Create workflow → Run → Run workflow**. The result is **Hello, Pi!** No model is needed.
 Use **Canvas** to arrange steps or **Steps** to edit without dragging. Ask Pi to create or run a workflow by name in chat.
 A chat trigger runs on an explicit request, not on every message.
 
+- **Pi agent** uses connected text as its prompt when you leave Instructions blank. Connect a text input, a text file,
+  another agent’s reply, a chat message or a webhook body. One value goes through unchanged. With multiple values or
+  explicit instructions, Pi sends instructions first, then values labelled by step ID. Images stay separate.
+  Only give a webhook token to trusted senders: the request can become an agent prompt.
 - **Output** returns text or JSON. For example, use `/actions/0` to select the first action.
 - **Share** manages access. Exported copies include prompts, model choices and saved defaults but no grants, history or webhook tokens.
   Put private values in the run form, not in saved defaults. Save drafts before closing the tab.

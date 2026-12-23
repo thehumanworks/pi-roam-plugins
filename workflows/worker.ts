@@ -51,7 +51,9 @@ const FROM = `\`workflow\` from ${agentTool(Workspace.name, "things")} or a make
 const GRAPH_RULES =
 	"Use a version: 1 graph with nodes and edges ({ from, to } by ID). IDs are unique and match /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/. " +
 	"Use exactly one trigger. Unwired drafts may be saved; cycles and invalid wires may not. For a run, include at least one output. " +
-	"A text, file or image input connects only from the trigger. An agent takes one or more inputs from the trigger, input steps or other agents, in ID order, and needs a nonblank prompt. " +
+	"A text, file or image input connects only from the trigger. An agent takes one or more inputs from the trigger, input steps or other agents. " +
+	'Set prompt: "" to use connected text, file contents, agent replies or a direct chat/webhook message as the prompt. ' +
+	"One value passes through verbatim. With multiple values or explicit instructions, Pi sends instructions first, then values labelled by step ID in ID order. " +
 	"Images feed agents only. An output takes exactly one source: the trigger, an agent, text or a file. JSON outputs may select a value by RFC 6901 pointer, e.g. /items/0/name.";
 const EXAMPLE =
 	'Example graph: {"version":1,"nodes":[{"id":"start","label":"Start","kind":"trigger","mode":"chat"},' +

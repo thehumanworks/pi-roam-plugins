@@ -28,6 +28,8 @@ import {
 import "@xyflow/react/base.css";
 import { type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import styles from "./canvas.module.css";
+import { agentSummary } from "./commands.ts";
+import { sourcesOf } from "./graph.ts";
 import { StepIcon } from "./icons.tsx";
 import { layoutGraph, type Point, STEP_HEIGHT, STEP_WIDTH } from "./layout.ts";
 import type { Edge, Graph, Step } from "./schema.ts";
@@ -50,6 +52,7 @@ type CanvasProps = {
 type WorkflowNode = Node<
 	{
 		step: Step;
+		summary: string;
 		status: string | undefined;
 		insert: ((after: string) => void) | undefined;
 	},
@@ -73,7 +76,7 @@ const BOUNDS = [
 	[50_000 + STEP_WIDTH, 50_000 + STEP_HEIGHT],
 ] satisfies [[number, number], [number, number]];
 
-function preview(step: Step): string {
+function preview(graph: Graph, step: Step): string {
 	switch (step.kind) {
 		case "trigger":
 			switch (step.mode) {
@@ -94,7 +97,7 @@ function preview(step: Step): string {
 					? "File attachment"
 					: "Image attachment";
 		case "agent":
-			return excerpt(step.prompt) || "No prompt yet";
+			return excerpt(agentSummary(step, sourcesOf(graph, step.id)));
 		case "output":
 			return `${step.format === "json" ? "JSON" : "Plain text"}${step.pointer ? ` · ${excerpt(step.pointer)}` : ""}`;
 	}
@@ -166,8 +169,7 @@ function activatePort(event: KeyboardEvent<HTMLDivElement>): void {
 	);
 }
 
-function WorkflowCard({ data: { step, status, insert }, isConnectable, selected }: NodeProps<WorkflowNode>) {
-	const summary = preview(step);
+function WorkflowCard({ data: { step, status, insert, summary }, isConnectable, selected }: NodeProps<WorkflowNode>) {
 	const outcome = statusFor(status);
 	return (
 		<div
@@ -355,10 +357,15 @@ function CanvasFlow({
 					selected: selected === step.id,
 					deletable: false,
 					ariaLabel: step.label.trim().toLowerCase() === step.kind ? step.label : `${step.label}, ${step.kind}`,
-					data: { step, status: states.get(step.id), insert: editable ? onInsert : undefined },
+					data: {
+						step,
+						summary: preview(graph, step),
+						status: states.get(step.id),
+						insert: editable ? onInsert : undefined,
+					},
 				}),
 			),
-		[stepByFlowId, dragPositions, measurements, positions, selected, states, editable, onInsert],
+		[graph, stepByFlowId, dragPositions, measurements, positions, selected, states, editable, onInsert],
 	);
 	const edges = useMemo(
 		() =>

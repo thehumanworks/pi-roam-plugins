@@ -11,7 +11,7 @@ import {
 	type StepReport,
 	type Image as WorkflowImage,
 } from "./contract.ts";
-import { trigger } from "./graph.ts";
+import { needsEventPrompt, trigger } from "./graph.ts";
 import { StepIcon } from "./icons.tsx";
 import s from "./workflows.module.css";
 
@@ -63,6 +63,7 @@ export function RunForm({
 	const eventInput = graph.edges.some(
 		(e) => e.from === start?.id && graph.nodes.some((n) => n.id === e.to && n.kind !== "input"),
 	);
+	const eventRequired = needsEventPrompt(graph);
 	const fields = graph.nodes.filter((n) => n.kind === "input");
 	const hasAgent = graph.nodes.some((n) => n.kind === "agent");
 	const place = useWorkspace(workspace, INFO);
@@ -110,13 +111,14 @@ export function RunForm({
 			</div>
 			{eventInput && (
 				<label className={s.field}>
-					Event text
+					{eventRequired ? "Event text (agent prompt)" : "Event text"}
 					<textarea
 						rows={3}
 						name="event"
 						data-event-input=""
 						maxLength={MAX_TEXT}
-						placeholder="Optional message or payload"
+						required={eventRequired}
+						placeholder={eventRequired ? "Enter the prompt for this run" : "Optional message or payload"}
 					/>
 				</label>
 			)}

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
@@ -14,7 +18,8 @@ import {
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
 import { WorkflowKind, WorkflowsApp } from "../contract.ts";
-import { example } from "../examples.ts";
+import { chain, example } from "../examples.ts";
+import { recordingProvider } from "./offline.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 for (const [device, viewport] of [
@@ -104,12 +109,16 @@ for (const [device, viewport] of [
 			await b.settled("[data-add=agent]");
 			await press("[data-add=agent]");
 			await b.settled("[data-prompt]");
+			assert.match(await b.text("[data-prompt-sources]"), /Prompt from.*Message.*private test message/s);
+			assert.equal(await b.evaluate("document.querySelector('[data-prompt]').value"), "");
+			assert.equal(await b.evaluate("!!document.querySelector('[data-issue=true]')"), false);
 			await shot("agent");
 			if (!phone)
 				await b.wait(
 					`(()=>{const rect=document.querySelector("[data-workflow-node=result]").getBoundingClientRect(); return rect.right <= document.querySelector("aside").getBoundingClientRect().left;})()`,
 				);
 			await b.type("[data-prompt]", "Write a haiku.");
+			await b.wait("document.querySelector('[data-prompt-sources]').textContent.includes('Connected inputs')");
 			if (phone) await press("[data-done]");
 			await b.settled("[data-save]:not(:disabled)");
 			await press("[data-save]");
@@ -270,5 +279,113 @@ it(
 		} finally {
 			await page.close(context);
 		}
+	},
+);
+
+it(
+	"a saved blank-instructions agent uses its connected text as the exact model message on each run",
+	{ skip: BROWSER_SKIP, timeout: 90000 },
+	async (t) => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-workflow-prompt-")));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const fixture = await recordingProvider(dir);
+		const page = await openPage(
+			{ plugins: [root, fixture.provider], as: owner, viewport: DESKTOP, colorScheme: "dark" },
+			context,
+		);
+		t.after(() => page.close(context));
+		const { browser: b, server } = page;
+		const { FauxModelProvider } = await import(pathToFileURL(join(fixture.provider, "contract.ts")).href);
+		const saved = "Create a haiku about the moon.";
+		const override = "  Now write a second poem.\nAbout snow. ❄️";
+		await server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const workspace = await things.pi({}, ctx);
+			const by = { kind: "person", person: page.as.person } as const;
+			const { thing } = await makeThing(
+				things,
+				FauxModelProvider,
+				{ workspace, by, name: "Offline", input: {} },
+				ctx,
+			);
+			const graph = chain([
+				{ kind: "trigger", id: "start", label: "Manual start", mode: "manual" },
+				{ kind: "input", id: "input", label: "Text input", type: "text", text: saved },
+				{
+					kind: "agent",
+					id: "agent",
+					label: "Pi agent",
+					prompt: "",
+					model: { provider: thing as ProviderId, model: ids.model("faux-1"), thinking: "off" },
+				},
+				{ kind: "output", id: "result", label: "Result", format: "text" },
+			]);
+			// Storage order is not the data flow. A saved workflow must work without re-saving or rewiring.
+			graph.nodes.reverse();
+			await makeThing(things, WorkflowKind, { workspace, by, name: "Text pass-through", input: { graph } }, ctx);
+		}, context);
+		await page.open(`/?app=${WorkflowsApp}`);
+		await b.settled("[data-workflow-row]");
+		assert.match(await b.text("[data-workflow-row]"), /Ready/);
+		await b.click("[data-workflow-row]");
+		await b.settled("[data-run]:not(:disabled)");
+		await b.settled("[data-workflow-node=agent]");
+		assert.match(await b.text("[data-workflow-node=agent]"), /Prompt: Text input/);
+		await b.click("[data-workflow-node=agent]");
+		await b.settled("[data-prompt-sources]");
+		assert.ok((await b.text("[data-prompt-sources]")).includes(saved));
+		assert.match(await b.text("[data-inspect=agent]"), /Instructions \(optional\)/);
+		if (process.env.WF_SHOTS) await b.screenshot(`${process.env.WF_SHOTS}/connected-prompt.png`);
+		await b.click("[aria-label='Disconnect Text input']");
+		await b.wait("document.querySelector('[data-run]').disabled && !document.querySelector('[data-prompt-sources]')");
+		assert.match(await b.text("[data-workflow-node=agent]"), /Add instructions/);
+		await b.click("[aria-label=Undo]");
+		await b.settled("[data-run]:not(:disabled)");
+		await b.click("[data-mode=steps]");
+		await b.settled("[data-step=agent]");
+		assert.match(await b.text("[data-step=agent]"), /Prompt: Text input/);
+		for (const text of [saved, override]) {
+			await b.click("[data-run]");
+			await b.settled("[data-run-input=input]");
+			assert.equal(await b.evaluate("document.querySelector('[data-run-input=input]').value"), saved);
+			if (text !== saved) {
+				await b.evaluate("document.querySelector('[data-run-input=input]').select()");
+				await b.call("Input.insertText", { text });
+			}
+			await b.click("[data-launch]");
+			await b.settled("[data-result=result]");
+			assert.equal(await b.text("[data-result=result]"), "Answered by faux-1");
+			await b.click("[aria-label='Close history']");
+			await b.wait("!document.querySelector('[data-runs]')");
+		}
+		// A second direct connection carries context in addition to the task.
+		await b.click("[data-step=agent]");
+		await b.wait('!!document.querySelector(\'[aria-label="Connect step"] option[value="start:agent"]\')');
+		await b.evaluate(
+			`(()=>{const n=document.querySelector("[aria-label='Connect step']"); n.value="start:agent"; n.dispatchEvent(new Event("change",{bubbles:true}));})()`,
+		);
+		await b.click("[data-connect]");
+		await b.wait("document.querySelector('[data-step=agent]').textContent.includes('Prompt: 2 sources')");
+		const preview = await b.text("[data-prompt-sources]");
+		assert.match(preview, /Text input.*Manual start.*Optional event text/s);
+		await b.click("[data-save]");
+		await b.settled("[data-run]:not(:disabled)");
+		await b.click("[data-run]");
+		await b.type("[data-event-input]", "Event context");
+		await b.click("[data-launch]");
+		await b.settled("[data-result=result]");
+		const calls = (await readFile(fixture.events, "utf8"))
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line));
+		assert.deepEqual(
+			calls.map(({ messages }) =>
+				messages
+					.filter((message: { role: string }) => message.role === "user")
+					.map((message: { content: unknown }) => message.content),
+			),
+			[saved, override, `[input]\n${saved}\n\n[start]\nEvent context`].map((text) => [[{ type: "text", text }]]),
+		);
+		assert.deepEqual([b.errors, b.warnings], [[], []]);
 	},
 );

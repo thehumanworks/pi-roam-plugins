@@ -2,7 +2,7 @@ import { useAction } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import type { Saved, WorkflowId } from "./contract.ts";
 import type { EditorProps } from "./editor.tsx";
-import { automationIssue, trigger } from "./graph.ts";
+import { automationIssue, needsEventPrompt, trigger } from "./graph.ts";
 import { workflowsPlugin } from "./plugin.ts";
 import { Copy } from "./runs.tsx";
 import s from "./workflows.module.css";
@@ -54,6 +54,11 @@ export function Automation({ workflow, saved, dirty, manage }: Props) {
 						<div className={s.notice}>
 							This workflow ignores the request body and uses saved inputs. To use the payload, connect the
 							trigger directly to an agent or output.
+						</div>
+					)}
+					{webhook && needsEventPrompt(saved.graph) && (
+						<div className={s.notice}>
+							The webhook body becomes an agent prompt. Only give the token to trusted senders.
 						</div>
 					)}
 					{confirm ? (

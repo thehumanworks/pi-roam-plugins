@@ -1,8 +1,9 @@
 // Only this adapter touches the model. Values stay in this run, never the saved definition.
-import { byteLength, parents, plan, pointerParts } from "./graph.ts";
+import { byteLength, plan, pointerParts, providesPrompt, sourcesOf } from "./graph.ts";
 import { validateImage } from "./image.ts";
 import type { Change } from "./run.ts";
 import {
+	type Agent,
 	type Binding,
 	type Graph,
 	type Image,
@@ -84,6 +85,33 @@ export function parseResult(text: string, pointer = ""): string {
 	return JSON.stringify(value);
 }
 
+type Connected = Value & { source: Step };
+
+function resolve(sources: Step[], values: Inputs): Connected[] {
+	return sources.map((source) => {
+		const value = values.get(source.id);
+		if (value === undefined) throw new Error("This step has no value.");
+		return { source, ...value };
+	});
+}
+
+/** One connected task goes to the model verbatim. Keep v1's labelled context when
+ * instructions are present or several values need to be distinguished. */
+function invocation(node: Agent, sources: Connected[]): Invocation {
+	const instructions = node.prompt.trim() ? node.prompt : "";
+	const parts = sources.filter(({ text }) => (instructions ? text !== "" : text.trim() !== ""));
+	if (!instructions && !parts.some(({ source }) => providesPrompt(source))) {
+		throw new Error(`The prompt for ${node.label} is empty. Supply connected text or add instructions.`);
+	}
+	const only = parts[0];
+	const text =
+		!instructions && only && parts.length === 1
+			? only.text
+			: [instructions, ...parts.map(({ source, text }) => `[${source.id}]\n${text}`)].filter(Boolean).join("\n\n");
+	if (text.length > 131072) throw new Error("Combined inputs are too long for an agent.");
+	return { node, text, images: sources.flatMap(({ image }) => image ?? []) };
+}
+
 type Execution = {
 	graph: Graph;
 	steps: Step[];
@@ -99,11 +127,7 @@ export async function execute({ graph, steps, bindings, event, update, ask }: Ex
 	let size = 0;
 	for (const node of steps) {
 		if (!(await update({ kind: "start", id: node.id }))) return;
-		const sources = parents(graph, node.id).map((id) => {
-			const value = values.get(id);
-			if (value === undefined) throw new Error("This step has no value.");
-			return { id, ...value };
-		});
+		const sources = resolve(sourcesOf(graph, node.id), values);
 		let value: Value;
 		switch (node.kind) {
 			case "trigger":
@@ -115,18 +139,9 @@ export async function execute({ graph, steps, bindings, event, update, ask }: Ex
 				value = input;
 				break;
 			}
-			case "agent": {
-				const lines = [node.prompt];
-				const images: Image[] = [];
-				for (const source of sources) {
-					if (source.image) images.push(source.image);
-					if (source.text !== "") lines.push(`[${source.id}]\n${source.text}`);
-				}
-				const text = lines.join("\n\n");
-				if (text.length > 131072) throw new Error("Combined inputs are too long for an agent.");
-				value = { text: await ask({ node, text, images }) };
+			case "agent":
+				value = { text: await ask(invocation(node, sources)) };
 				break;
-			}
 			case "output": {
 				const source = sources[0];
 				if (!source || source.image) throw new Error("Connect a text source to the output.");
@@ -143,8 +158,17 @@ export async function execute({ graph, steps, bindings, event, update, ask }: Ex
 		if (!(await update({ kind: "finish", id: node.id, ...result }))) return;
 	}
 }
-export function prepare(graph: Graph, bindings: Binding[]) {
+export function prepare(graph: Graph, bindings: Binding[], event = "") {
 	const steps = plan(graph);
-	validateInputs(graph, bindings);
+	const values = validateInputs(graph, bindings);
+	// Reject known-empty prompts before reserving a run. Agent replies are
+	// only available during execution, where the same check runs again.
+	for (const node of steps) {
+		if (node.kind === "trigger") values.set(node.id, { text: event });
+		if (node.kind !== "agent" || node.prompt.trim()) continue;
+		const sources = sourcesOf(graph, node.id);
+		if (sources.some((source) => source.kind === "agent")) continue;
+		invocation(node, resolve(sources, values));
+	}
 	return steps;
 }
