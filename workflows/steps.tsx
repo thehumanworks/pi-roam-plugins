@@ -16,6 +16,7 @@ import { type AddKind, addKinds, agentSummary, connect, stepsOf, unlink } from "
 import { allowed, providesPrompt, sourcesOf, structuralIssue } from "./graph.ts";
 import { StepIcon } from "./icons.tsx";
 import { type Agent, type Graph, type Input, MAX_TEXT, type Output, type Step, type Trigger } from "./schema.ts";
+import { type Live, SessionToggle } from "./session.tsx";
 import s from "./workflows.module.css";
 
 const modes = { manual: "Manual", chat: "Chat", schedule: "Schedule", webhook: "Webhook" };
@@ -48,8 +49,9 @@ type BoardProps = {
 	onSelect: (id: string) => void;
 	onInsert: (id: string) => void;
 	states: ReadonlyMap<string, string>;
+	live: Live;
 };
-export function Steps({ graph, editable, selected, onSelect, onInsert, states }: BoardProps) {
+export function Steps({ graph, editable, selected, onSelect, onInsert, states, live }: BoardProps) {
 	const rows = stepsOf(graph);
 	return (
 		<div className={s.steps} data-workflow-steps="">
@@ -83,6 +85,15 @@ export function Steps({ graph, editable, selected, onSelect, onInsert, states }:
 									<ChevronRightIcon />
 								</button>
 							</div>
+							{live.sessions.has(node.id) && (
+								<SessionToggle
+									step={node.id}
+									label={node.label}
+									running={status === "running"}
+									open={live.watching === node.id}
+									onToggle={() => live.onWatch(node.id)}
+								/>
+							)}
 							{node.kind !== "output" && editable && (
 								<button
 									className={s.after}

@@ -1,7 +1,14 @@
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { CheckIcon, CloseSmallIcon, HistoryIcon, StopCircleIcon, useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import { useId, useState } from "react";
+import {
+	ArrowBackIcon,
+	CheckIcon,
+	CloseSmallIcon,
+	HistoryIcon,
+	StopCircleIcon,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
+import { useId, useRef, useState } from "react";
 import {
 	type Binding,
 	type Graph,
@@ -9,10 +16,12 @@ import {
 	MAX_TEXT,
 	type Run,
 	type StepReport,
+	type StepSession,
 	type Image as WorkflowImage,
 } from "./contract.ts";
 import { needsEventPrompt, trigger } from "./graph.ts";
 import { StepIcon } from "./icons.tsx";
+import { SessionStream, SessionToggle, useFocusAfter } from "./session.tsx";
 import s from "./workflows.module.css";
 
 async function bindingFor(id: string, type: "image" | "file", file: File): Promise<Binding> {
@@ -220,22 +229,101 @@ function CopyAction({ value, label }: { value: string; label: string }) {
 }
 export function RunHistory({
 	runs,
+	sessions,
 	selected,
+	watching,
+	onWatch,
 	onChoose,
 	onClose,
 	onCancel,
 	pending,
 }: {
 	runs: Run[];
+	sessions: readonly StepSession[];
 	selected: string | null;
+	/** The step whose session is open in place of the run's summary. */
+	watching: string | undefined;
+	onWatch: (run: string, step: string | undefined) => void;
 	onChoose: (id: string) => void;
 	onClose?: () => void;
 	onCancel?: (run: string) => void;
 	pending: boolean;
 }) {
 	const run = runs.find((r) => r.run === selected) ?? runs[0];
+	const linked = new Map(sessions.filter((link) => link.run === run?.run).map((link) => [link.step, link]));
+	const link = watching === undefined ? undefined : linked.get(watching);
+	const step = link && run?.steps.find((step) => step.id === link.step);
+	const root = useRef<HTMLDivElement>(null);
+	const left = useRef<string>(undefined);
+	const open = step ? step.id : undefined;
+	useFocusAfter(open && "session", root, () => {
+		const toggles = [...(root.current?.querySelectorAll("[data-session-toggle]") ?? [])];
+		return open === undefined
+			? toggles.find((toggle) => toggle.getAttribute("data-session-toggle") === left.current)
+			: root.current?.querySelector("[data-session-close]");
+	});
+	const watch = (id: string, step: string | undefined) => {
+		left.current = step ?? left.current;
+		onWatch(id, step);
+	};
+	const stop = run?.state === "running" && onCancel && (
+		<button className={s.danger} type="button" disabled={pending} onClick={() => onCancel(run.run)} data-cancel="">
+			<StopCircleIcon /> Stop run
+		</button>
+	);
+	if (run && link && step) {
+		const agents = run.steps.filter((step) => linked.has(step.id));
+		return (
+			<div className={s.panel} data-runs="" data-watching={step.id} ref={root}>
+				<div className={s.panelTitle}>
+					<button
+						type="button"
+						className={s.iconButton}
+						onClick={() => watch(run.run, undefined)}
+						aria-label="Hide session"
+						title="Hide session"
+						data-session-close=""
+					>
+						<ArrowBackIcon />
+					</button>
+					<div className={s.grow}>
+						{agents.length > 1 ? (
+							<select
+								className={s.select}
+								aria-label="Agent session"
+								value={step.id}
+								onChange={(e) => watch(run.run, e.currentTarget.value)}
+							>
+								{agents.map((agent) => (
+									<option key={agent.id} value={agent.id}>
+										{agent.label} · {status[agent.state]}
+									</option>
+								))}
+							</select>
+						) : (
+							<h2>{step.label}</h2>
+						)}
+					</div>
+					<output className={s.pill} data-tone={step.state}>
+						{status[step.state]}
+					</output>
+					{stop}
+				</div>
+				{step.error && (
+					<div role="alert" className={s.error}>
+						{step.error}
+					</div>
+				)}
+				<SessionStream
+					key={`${link.session}/${link.conversation}`}
+					session={link.session}
+					conversation={link.conversation}
+				/>
+			</div>
+		);
+	}
 	return (
-		<div className={s.panel} data-runs="">
+		<div className={s.panel} data-runs="" ref={root}>
 			{onClose && (
 				<div className={s.panelTitle}>
 					<h2>Your runs</h2>
@@ -268,17 +356,7 @@ export function RunHistory({
 								{run.finishedAt ? `· ${duration(Math.max(0, run.finishedAt - run.startedAt))}` : ""}
 							</span>
 						</div>
-						{run.state === "running" && onCancel && (
-							<button
-								className={s.danger}
-								type="button"
-								disabled={pending}
-								onClick={() => onCancel(run.run)}
-								data-cancel=""
-							>
-								<StopCircleIcon /> Stop run
-							</button>
-						)}
+						{stop}
 						{run.error && (
 							<div role="alert" className={s.error}>
 								{run.error}
@@ -310,6 +388,15 @@ export function RunHistory({
 										{step.finishedAt ? ` · ${duration(Math.max(0, step.finishedAt - step.startedAt))}` : ""}
 									</small>
 								</span>
+								{linked.has(step.id) && (
+									<SessionToggle
+										step={step.id}
+										label={step.label}
+										running={step.state === "running"}
+										open={false}
+										onToggle={() => watch(run.run, step.id)}
+									/>
+								)}
 								{step.state === "succeeded" && <CheckIcon />}
 							</div>
 						))}

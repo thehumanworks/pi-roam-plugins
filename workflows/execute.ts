@@ -1,4 +1,5 @@
 // Only this adapter touches the model. Values stay in this run, never the saved definition.
+import type { AgentSession } from "./contract.ts";
 import { byteLength, plan, pointerParts, providesPrompt, sourcesOf } from "./graph.ts";
 import { validateImage } from "./image.ts";
 import type { Change } from "./run.ts";
@@ -119,10 +120,12 @@ type Execution = {
 	event: string;
 	// False means a stop or deletion won the race. Do not issue any more model calls.
 	update: (change: Change) => Promise<boolean>;
-	ask: (input: Invocation) => Promise<string>;
+	ask: (input: Invocation, opened: (session: AgentSession) => Promise<void>) => Promise<string>;
+	// A step's Durable conversation, named as soon as it exists.
+	link: (step: string, session: AgentSession) => Promise<void>;
 };
 
-export async function execute({ graph, steps, bindings, event, update, ask }: Execution) {
+export async function execute({ graph, steps, bindings, event, update, ask, link }: Execution) {
 	const values = validateInputs(graph, bindings);
 	let size = 0;
 	for (const node of steps) {
@@ -140,7 +143,7 @@ export async function execute({ graph, steps, bindings, event, update, ask }: Ex
 				break;
 			}
 			case "agent":
-				value = { text: await ask(invocation(node, sources)) };
+				value = { text: await ask(invocation(node, sources), (session) => link(node.id, session)) };
 				break;
 			case "output": {
 				const source = sources[0];

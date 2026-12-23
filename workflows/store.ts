@@ -15,6 +15,7 @@ import {
 	invalid,
 	json,
 	lit,
+	lt,
 	lte,
 	method,
 	NO_TIME,
@@ -34,8 +35,21 @@ import {
 	uuidv7,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { callerOf } from "@earendil-works/pi-roam/v1/server";
-import { Activated, Graph, Launch, Revision, Run, RunId, Save, Saved, Switch, WorkflowId } from "./contract.ts";
+import {
+	Activated,
+	Graph,
+	Launch,
+	Revision,
+	Run,
+	RunId,
+	Save,
+	Saved,
+	StepSession,
+	Switch,
+	WorkflowId,
+} from "./contract.ts";
 import { prepare } from "./execute.ts";
 import { automationIssue, plan, structuralIssue, trigger } from "./graph.ts";
 import { messages } from "./messages.ts";
@@ -73,12 +87,14 @@ const StoredApproval = nullable(
 );
 const HookKey = obj({ workflow: WorkflowId, digest: str() });
 
+const Owned = obj({ workflow: WorkflowId, owner: CallerKey });
 export const WorkflowStore = workflowsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		definitions: queries(Public, { one: Key, all: obj({}), due: obj({ now: EpochMs }) }),
-		runs: queries(StoredRun, { own: obj({ workflow: WorkflowId, owner: CallerKey }) }),
+		runs: queries(StoredRun, { own: Owned }),
+		sessions: queries(StepSession, { own: Owned }),
 		earliest: EpochMs,
 		create: method(obj({ workflow: WorkflowId, graph: Graph })),
 		save: method(obj({ workflow: WorkflowId, version: Save }), Revision),
@@ -91,6 +107,7 @@ export const WorkflowStore = workflowsPlugin.local("store", {
 		suspendHook: method(HookKey, bool()),
 		begin: method(obj({ workflow: WorkflowId, request: Request, now: EpochMs, lookupOnly: opt(bool()) }), Receipt),
 		update: method(obj({ workflow: WorkflowId, run: RunId, change: Change, owner: opt(CallerKey) }), bool()),
+		link: method(obj({ workflow: WorkflowId, session: StepSession }), bool()),
 		interrupt: method(obj({})),
 		scheduleOwner: method(Slot, Actor),
 		suspend: method(Slot),
@@ -125,6 +142,21 @@ const Runs = workflowsPlugin.table("runs", {
 	key: ["run"],
 	indexes: { by_owner: ["workflow", "owner", "run"], by_flow: ["workflow", "run"], by_active: ["active", "run"] },
 });
+// Only the address of a step's transcript. Durable, in the session's worker, holds the transcript itself.
+// Its own table: run reports keep the format earlier releases can read.
+const Sessions = workflowsPlugin.table("step-sessions", {
+	version: 1,
+	columns: {
+		workflow: WorkflowId,
+		owner: CallerKey,
+		run: str(),
+		step: str(),
+		session: SessionId,
+		conversation: str<ConversationKey>(),
+	},
+	key: ["run", "step"],
+	indexes: { by_owner: ["workflow", "owner", "run", "step"] },
+});
 const KEEP = 48;
 
 export function refuse(reason: string): never {
@@ -148,7 +180,8 @@ export function following(due: EpochMs, now: EpochMs, minutes: number): EpochMs 
 export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(WorkflowStore, (_params, self) => {
 		const definitions = self.table(Definitions),
-			runs = self.table(Runs);
+			runs = self.table(Runs),
+			sessions = self.table(Sessions);
 		const first = self.query(
 			definitions,
 			query(Definitions)
@@ -193,6 +226,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				{
 					own: ({ workflow, owner }: { workflow: WorkflowId; owner: CallerKey }) =>
 						query(Runs)
+							.where((c) => and(eq(c.workflow, workflow), eq(c.owner, owner)))
+							.orderBy((c) => c.run, "desc"),
+				},
+			),
+			sessions: self.queries(
+				sessions,
+				{ map: ({ run, step, session, conversation }) => ({ run, step, session, conversation }) },
+				{
+					own: ({ workflow, owner }: { workflow: WorkflowId; owner: CallerKey }) =>
+						query(Sessions)
 							.where((c) => and(eq(c.workflow, workflow), eq(c.owner, owner)))
 							.orderBy((c) => c.run, "desc"),
 				},
@@ -343,6 +386,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					const owner = callerKeyOf(callerOf(by));
 					let busy = false;
 					const remove: string[] = [];
+					let oldest = "";
 					let count = 0;
 					// Bound the retry window and retention together. A replay finds its receipt even if a later run is active.
 					for await (const old of tx.rows(
@@ -354,6 +398,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 						if (key && old.owner === owner && old.request === key) return { kind: "duplicate", run: old.run };
 						if (old.active) busy = true;
 						if (++count >= KEEP) remove.push(old.run);
+						else oldest = old.run;
 					}
 					if (busy || lookupOnly) return { kind: "busy" };
 					let steps: ReturnType<typeof plan>;
@@ -368,6 +413,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					const run = uuidv7();
 					const report = pending(steps, run, revision, request.kind, now);
 					for (const stale of remove) tx.delete(runs, { run: stale });
+					// Run IDs sort by time. This also clears links whose runs an earlier release pruned without them.
+					if (remove.length) tx.deleteWhere(sessions, (c) => and(eq(c.workflow, workflow), lt(c.run, oldest)));
 					tx.put(runs, { workflow, owner, run, request: key, active: true, report });
 					return {
 						kind: "accepted",
@@ -382,6 +429,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					const report = transition(row.report, change, epochNow());
 					if (report === row.report) return false;
 					tx.update(runs, { run }, { report, active: report.state === "running" });
+					return true;
+				}, ctx),
+			link: ({ workflow, session }, ctx) =>
+				self.tx(async (tx) => {
+					const { run, step: id } = session;
+					const row = await tx.get(runs, { run });
+					const step = row?.report.steps.find((step) => step.id === id);
+					// The link may land after its step has ended. It names a step that did start, once.
+					if (row?.workflow !== workflow || step?.kind !== "agent" || step.startedAt === NO_TIME) return false;
+					if (await tx.get(sessions, { run, step: id })) return false;
+					tx.put(sessions, { workflow, owner: row.owner, ...session });
 					return true;
 				}, ctx),
 			interrupt: (_args, ctx) =>
@@ -402,6 +460,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				self.tx(async (tx) => {
 					tx.delete(definitions, { workflow });
 					tx.deleteWhere(runs, (c) => eq(c.workflow, workflow));
+					tx.deleteWhere(sessions, (c) => eq(c.workflow, workflow));
 					return null;
 				}, ctx),
 		};

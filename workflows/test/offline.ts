@@ -27,7 +27,7 @@ export async function recordingProvider(dir: string) {
 		`import { appendFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 import { BACKGROUND_CONTEXT, contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { fauxAssistantMessage, fauxProvider, fauxToolCall, GenerationTask } from "@earendil-works/pi-roam/v1/worker";
+import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCall, GenerationTask } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { FAUX_PROVIDER, FauxModelProvider, SCRIPT_ENV } from "./contract.ts";
@@ -37,8 +37,10 @@ export default defineFacet((host, self) => {
   contribute(host, "nothumanwork.workflow-test-model.requests", (part) => {
     const harness = part.registry(SessionHarness);
     part.contribute(ModelProviderCode, [{ kind: FauxModelProvider.name, load: async () => {
-      const faux = fauxProvider({ provider: FAUX_PROVIDER });
-      return { ...faux.provider, streamSimple: (model, context, options) => {
+      const quick = fauxProvider({ provider: FAUX_PROVIDER });
+      const slow = fauxProvider({ provider: FAUX_PROVIDER, tokensPerSecond: 25 });
+      return { ...quick.provider, streamSimple: (model, context, options) => {
+        const faux = JSON.stringify(context.messages).includes("STREAM_SLOWLY") ? slow : quick;
         faux.setResponses([async (_context, request) => {
           const serialized = JSON.stringify(context.messages);
           record({ kind: "request", model: model.id, account: JSON.parse(options?.env?.[SCRIPT_ENV] ?? "[]")[0], messages: context.messages, tools: context.tools ?? [], thinking: request?.reasoning });
@@ -52,6 +54,10 @@ export default defineFacet((host, self) => {
             request.signal.addEventListener("abort", () => record({ kind: "aborted" }), { once: true });
             await setTimeout(120000, undefined, { signal: request.signal });
           }
+          if (serialized.includes("STREAM_SLOWLY")) return fauxAssistantMessage([
+            fauxThinking("FIRST_THOUGHT about the moon. " + "Considering each line in turn. ".repeat(12)),
+            fauxText("FIRST_LINE of the poem.\\n\\n" + "Silver light crosses the water. ".repeat(12) + "\\n\\nLAST_LINE"),
+          ]);
           if (serialized.includes("RETURN_LONG_TEXT")) return fauxAssistantMessage("x".repeat(32769));
           if (serialized.includes("TRY_A_TOOL")) return fauxAssistantMessage([fauxToolCall("bash", { command: "printf forbidden" })], { stopReason: "toolUse" });
           if (serialized.includes("FAIL_PRIVATELY")) return fauxAssistantMessage("", { stopReason: "error", errorMessage: "FIXTURE_RAW_PROVIDER_DETAIL" });

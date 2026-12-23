@@ -177,6 +177,58 @@ test("workflow agents through the real Pi server and offline provider", { timeou
 		},
 	);
 
+	await t.test("a slow, failed or refused session link never costs the step its answer", async () => {
+		await host(async (ctx) => {
+			const ask = createAgentRunner(session, by, "links", ctx);
+			const seen: string[] = [];
+			assert.equal(
+				await ask(input("LINKED"), async (link) => {
+					seen.push(link.session, link.conversation);
+				}),
+				"Answered by faux-1",
+			);
+			assert.equal(seen[0], session);
+			const linked = await ctx.get(AgentConversation, { session, conversation: seen[1] as typeof ROOT_MAIN });
+			assert.match(JSON.stringify(await linked.entries?.({ limit: 20 }, ctx)), /LINKED/);
+
+			const began = performance.now();
+			assert.equal(await ask(input("STALLED_LINK"), () => new Promise(() => {})), "Answered by faux-1");
+			assert.ok(performance.now() - began < 5_000);
+			assert.equal(
+				await ask(input("BROKEN_LINK"), async () => {
+					throw new Error("The store is away.");
+				}),
+				"Answered by faux-1",
+			);
+			// A step that never got a conversation has nothing to link.
+			const never = async () => assert.fail("no conversation was opened");
+			await assert.rejects(
+				ask(input("DENIED", { model: { ...override, model: ids.model("missing-model") } }), never),
+				/model is not available/,
+			);
+
+			// The worker's own contract: either order, a repeat, a finished attempt and an ended caller all settle.
+			const agent = await ctx.get(WorkflowAgent, { session });
+			const reply = await agent.run({ attempt: "run-first", input: input("RUN_FIRST") }, ctx);
+			assert.equal(reply.kind, "answered");
+			const late = await agent.opened({ attempt: "run-first" }, ctx);
+			assert.ok(late);
+			assert.equal(await agent.opened({ attempt: "run-first" }, ctx), late);
+			// However many attempts finish meanwhile, one that is still to come keeps its observer.
+			const pending = agent.opened({ attempt: "run-last" }, ctx);
+			const missing = input("DENIED", { model: { ...override, model: ids.model("missing-model") } });
+			await Promise.all(
+				Array.from({ length: 70 }, (_, i) => agent.run({ attempt: `denied-${i}`, input: missing }, ctx)),
+			);
+			assert.equal((await agent.run({ attempt: "run-last", input: input("RUN_LAST") }, ctx)).kind, "answered");
+			assert.ok(await pending);
+			const gone = new AbortController();
+			const waiting = agent.opened({ attempt: "never-run" }, withAbortSignal(gone.signal, ctx));
+			gone.abort();
+			await assert.rejects(waiting);
+		});
+	});
+
 	await t.test("a step override does not invent a default for a private session", async () => {
 		await host(async (ctx) => {
 			const { workspace: empty } = await makeWorkspace(

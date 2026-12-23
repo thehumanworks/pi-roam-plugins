@@ -33,6 +33,7 @@ import { sourcesOf } from "./graph.ts";
 import { StepIcon } from "./icons.tsx";
 import { layoutGraph, type Point, STEP_HEIGHT, STEP_WIDTH } from "./layout.ts";
 import type { Edge, Graph, Step } from "./schema.ts";
+import { type Live, SessionToggle } from "./session.tsx";
 
 type Move = Point & { id: string };
 type Measurement = { kind: Step["kind"]; width: number; height: number };
@@ -47,6 +48,7 @@ type CanvasProps = {
 	onMove: (positions: Move[]) => void;
 	onDisconnect: (edge: Edge) => void;
 	states: ReadonlyMap<string, string>;
+	live: Live;
 };
 
 type WorkflowNode = Node<
@@ -54,6 +56,7 @@ type WorkflowNode = Node<
 		step: Step;
 		summary: string;
 		status: string | undefined;
+		watch: { open: boolean; toggle: () => void } | undefined;
 		insert: ((after: string) => void) | undefined;
 	},
 	"workflow"
@@ -169,7 +172,11 @@ function activatePort(event: KeyboardEvent<HTMLDivElement>): void {
 	);
 }
 
-function WorkflowCard({ data: { step, status, insert, summary }, isConnectable, selected }: NodeProps<WorkflowNode>) {
+function WorkflowCard({
+	data: { step, status, watch, insert, summary },
+	isConnectable,
+	selected,
+}: NodeProps<WorkflowNode>) {
 	const outcome = statusFor(status);
 	return (
 		<div
@@ -203,9 +210,20 @@ function WorkflowCard({ data: { step, status, insert, summary }, isConnectable, 
 				)}
 			</div>
 			<div className={styles.foot}>
-				<div className={styles.preview} title={summary}>
-					{summary}
-				</div>
+				{watch ? (
+					<SessionToggle
+						className="nodrag nopan nokey"
+						step={step.id}
+						label={step.label}
+						running={status === "running"}
+						open={watch.open}
+						onToggle={watch.toggle}
+					/>
+				) : (
+					<div className={styles.preview} title={summary}>
+						{summary}
+					</div>
+				)}
 				{insert !== undefined && step.kind !== "output" && (
 					<IconButton
 						aria-label={`Add step after ${step.label}`}
@@ -306,6 +324,7 @@ function CanvasFlow({
 	onMove,
 	onDisconnect,
 	states,
+	live,
 }: CanvasProps) {
 	const id = useId();
 	const cancelLink = useCancelLink();
@@ -361,11 +380,14 @@ function CanvasFlow({
 						step,
 						summary: preview(graph, step),
 						status: states.get(step.id),
+						watch: live.sessions.has(step.id)
+							? { open: live.watching === step.id, toggle: () => live.onWatch(step.id) }
+							: undefined,
 						insert: editable ? onInsert : undefined,
 					},
 				}),
 			),
-		[graph, stepByFlowId, dragPositions, measurements, positions, selected, states, editable, onInsert],
+		[graph, stepByFlowId, dragPositions, measurements, positions, selected, states, live, editable, onInsert],
 	);
 	const edges = useMemo(
 		() =>

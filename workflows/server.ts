@@ -1,6 +1,6 @@
 import { type Caller, callerKeyOf, defineFacet, NO_TIME, type Source } from "@earendil-works/pi-roam/v1";
 import { serveSelections, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { EveryWorkflow, HISTORY_LIMIT, type Saved, type WorkflowId, WorkflowKind } from "./contract.ts";
+import { EveryWorkflow, HISTORY_LIMIT, MAX_NODES, type Saved, type WorkflowId, WorkflowKind } from "./contract.ts";
 import { example } from "./examples.ts";
 import { serveFacts } from "./facts.ts";
 import { Runner, serveRunner } from "./runner.ts";
@@ -46,7 +46,14 @@ export default defineFacet((host) => {
 			const by = actor(caller);
 			const definition = self.liveQuery(store.definitions.one, { workflow }, { first: 1 });
 			const runs = self.liveQuery(store.runs.own, { workflow, owner }, { first: HISTORY_LIMIT });
+			const sessions = self.liveQuery(store.sessions.own, { workflow, owner }, { first: HISTORY_LIMIT * MAX_NODES });
 			return {
+				// Exactly the runs in `history`: a link never outlives the report it belongs to.
+				sessions: () =>
+					self.derive([runs, sessions], ([shown, links]) => {
+						const listed = new Set(shown.rows.map((row) => row.run));
+						return links.rows.filter((link) => listed.has(link.run));
+					}),
 				saved: () => self.derive([definition], ([{ rows }]) => rows[0]?.saved ?? gone),
 				history: () => self.derive([runs], ([{ rows }]) => rows.map((row) => row.report)),
 				result: ({ run }, ctx) => store.result({ workflow, run, owner }, ctx),

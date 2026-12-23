@@ -2,10 +2,12 @@ import {
 	type Ctx,
 	callerKeyOf,
 	type PiRoamPrincipal,
+	reportError,
 	type SessionId,
 	type Source,
 	sessionOf,
 	until,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
 	withAbortSignal,
@@ -13,10 +15,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerOf, makeWorkspace, SessionAccess, Things, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import type { AgentSession } from "./contract.ts";
 import { agentProblems, WorkflowAgent } from "./own.ts";
 import type { Invocation } from "./schema.ts";
 
 class LaunchFailure extends Error {}
+
+/** Told where Durable keeps a step's conversation, before its prompt is sent. */
+export type Opened = (session: AgentSession) => Promise<void>;
 
 type Actor = Extract<Source, { kind: "person" | "agent" }>;
 
@@ -27,9 +33,9 @@ export function createAgentRunner(
 	run: string,
 	root: Ctx<PiRoamPrincipal>,
 	approvedSession?: SessionId,
-): (input: Invocation) => Promise<string> {
+): (input: Invocation, opened?: Opened) => Promise<string> {
 	let target: Promise<SessionId> | undefined;
-	return async (input) => {
+	return async (input, opened) => {
 		try {
 			root.abortSignal?.throwIfAborted();
 			if (root.principal?.kind !== "server" || (by.kind !== "agent" && by.kind !== "person")) {
@@ -39,10 +45,10 @@ export function createAgentRunner(
 				if (by.kind !== "person" || !(await approvedSessionValid(workspace, approvedSession, by, root))) {
 					throw new LaunchFailure("The approved execution session is no longer available.");
 				}
-				return await onSession(approvedSession, by, input, root);
+				return await onSession(approvedSession, by, input, root, opened);
 			}
 			target ??= targetSession(workspace, by, run, root);
-			return await onSession(await target, by, input, root);
+			return await onSession(await target, by, input, root, opened);
 		} catch (error) {
 			if (root.abortSignal?.aborted) throw new Error(agentProblems.stopped);
 			if (error instanceof LaunchFailure) throw new Error(error.message);
@@ -138,6 +144,7 @@ async function onSession(
 	by: Actor,
 	input: Invocation,
 	root: Ctx<PiRoamPrincipal>,
+	opened?: Opened,
 ): Promise<string> {
 	if (by.kind === "agent" && session !== by.session) {
 		throw new LaunchFailure(
@@ -163,7 +170,18 @@ async function onSession(
 		const ctx = withAbortSignal(revoked.signal, root);
 		const agent = await root.get(WorkflowAgent, { session });
 		try {
-			const result = await agent.run(input, ctx);
+			const attempt = uuidv7();
+			// Following the conversation is only a view of the step: its answer never waits for the link or fails with
+			// it. The worker answers `opened` before `run`, so observing ends with this call.
+			if (opened)
+				void agent
+					.opened({ attempt }, withAbortSignal(revoked.signal, watching))
+					.then((conversation) => (conversation === null ? undefined : opened({ session, conversation })))
+					.catch((error: unknown) => {
+						if (!watching.abortSignal?.aborted && !revoked.signal.aborted)
+							reportError("workflows: could not link a step's session", error, root);
+					});
+			const result = await agent.run({ attempt, input }, ctx);
 			if (revoked.signal.aborted) throw forbidden();
 			if (result.kind === "failed") throw new LaunchFailure(agentProblems[result.problem]);
 			return result.text;

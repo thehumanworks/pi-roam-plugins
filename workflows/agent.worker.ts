@@ -14,7 +14,7 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, type ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, conversationKey, type ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	type Conversation,
@@ -39,6 +39,7 @@ import { workflowsPlugin } from "./plugin.ts";
 import { type Image, type Invocation, MAX_RESULT } from "./schema.ts";
 
 const PREPARE_MS = 25_000;
+const KEPT_ATTEMPTS = 64;
 
 class StepFailure extends Error {
 	readonly problem: AgentProblem;
@@ -81,8 +82,38 @@ export function serveAgent(host: FacetHost<PiRoamPrincipal>): void {
 			const harness = self.registry(SessionHarness);
 			const settings = self.registry(SessionSettings);
 			const runtime = self.registry(WorkerRuntime);
+			// The two calls of one attempt can arrive in either order, so its answer outlives the run for a while.
+			// Only finished attempts are ever dropped, oldest first.
+			const attempts = new Map<string, Attempt>();
+			const finished: string[] = [];
+			const attemptOf = (id: string) => {
+				const attempt = attempts.get(id) ?? { opened: Promise.withResolvers(), started: false };
+				attempts.set(id, attempt);
+				return attempt;
+			};
+			const finish = (id: string, attempt: Attempt) => {
+				attempt.opened.resolve(null);
+				finished.push(id);
+				if (finished.length > KEPT_ATTEMPTS) attempts.delete(finished.shift() ?? "");
+			};
 			return {
-				run: async (input, ctx) => {
+				opened: async ({ attempt: id }, ctx) => {
+					const signal = ctx.abortSignal;
+					if (signal?.aborted) return null;
+					const attempt = attemptOf(id);
+					const stopped = Promise.withResolvers<null>();
+					const stop = () => stopped.resolve(null);
+					signal?.addEventListener("abort", stop, { once: true });
+					try {
+						return await Promise.race([attempt.opened.promise, stopped.promise]);
+					} finally {
+						signal?.removeEventListener("abort", stop);
+						if (!attempt.started) attempts.delete(id);
+					}
+				},
+				run: async ({ attempt: id, input }, ctx) => {
+					const attempt = attemptOf(id);
+					attempt.started = true;
 					try {
 						const images = input.images.map(imageContent);
 						const prep = withAbortSignal(AbortSignal.timeout(PREPARE_MS), ctx);
@@ -112,7 +143,7 @@ export function serveAgent(host: FacetHost<PiRoamPrincipal>): void {
 							});
 							await open.ready(prep);
 						}
-						const text = await isolatedStep(open, model, input, images, prep, ctx);
+						const text = await isolatedStep(open, model, input, images, attempt.opened.resolve, prep, ctx);
 						return { kind: "answered" as const, text };
 					} catch (error) {
 						return {
@@ -123,6 +154,8 @@ export function serveAgent(host: FacetHost<PiRoamPrincipal>): void {
 									? error.problem
 									: "failed",
 						};
+					} finally {
+						finish(id, attempt);
 					}
 				},
 			};
@@ -133,6 +166,8 @@ export function serveAgent(host: FacetHost<PiRoamPrincipal>): void {
 		},
 	);
 }
+
+type Attempt = { opened: PromiseWithResolvers<ConversationKey | null>; started: boolean };
 
 function sameModel(left: ModelChoice | null | undefined, right: ModelChoice): boolean {
 	return left?.provider === right.provider && left.model === right.model;
@@ -211,6 +246,7 @@ async function isolatedStep(
 	model: ModelChoice,
 	input: Invocation,
 	images: readonly ImageContent[],
+	opened: (conversation: ConversationKey) => void,
 	prep: Context,
 	ctx: Context,
 ): Promise<string> {
@@ -242,6 +278,7 @@ async function isolatedStep(
 		const conversation = await durable.conversation(id, prep);
 		if (!conversation || id === ROOT_CONVERSATION_ID) throw new StepFailure("isolation");
 		await verifyAgent(open, conversation, model, prep);
+		opened(conversationKey(id));
 		return await answer(conversation, owner, input, images, ctx);
 	} catch (error) {
 		// A lost submission receipt may still have placed the input. Abort only this subtree.

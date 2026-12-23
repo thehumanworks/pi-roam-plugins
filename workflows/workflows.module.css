@@ -69,17 +69,18 @@
 }
 .panelTitle h2,
 .library h2,
-.panel h2,
-.form h2 {
+.panel h2:not(:where(.stream *)),
+.form h2:not(:where(.stream *)) {
 	font-size: 16px;
 	font-weight: 620;
 	letter-spacing: -0.02em;
 	margin: 0;
 }
+/* Pi's transcript, inside `.stream`, keeps its own type. */
 .library p,
-.editor p,
+.editor p:not(:where(.stream *)),
 .form p,
-.panel p {
+.panel p:not(:where(.stream *)) {
 	font-size: 13px;
 	color: var(--wf-muted);
 	margin: 0;
@@ -503,6 +504,11 @@
 	.iconButton {
 		width: 44px;
 	}
+	.panel .watch,
+	.steps .watch {
+		min-height: 44px;
+		padding-inline: 14px;
+	}
 }
 
 /* The area is often a split pane, not a window. Size the tools to the area. */
@@ -614,8 +620,74 @@
 	overflow: auto;
 	overscroll-behavior: contain;
 }
+/* One width for a run's status and its sessions: the canvas, and the toggle on a card, stay under the pointer. */
+.rail[data-wide="true"] {
+	flex-basis: clamp(340px, 42cqw, 720px);
+}
 .panel {
 	flex: 1;
+}
+.panel[data-watching] {
+	/* A sheet sized by its content gives no height of its own. */
+	min-height: min(60dvh, 560px);
+	height: 100%;
+}
+.panel[data-watching] .panelTitle {
+	gap: 8px;
+}
+.watch {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	min-height: 28px;
+	padding: 3px 10px;
+	border: 1px solid var(--wf-line);
+	border-radius: 20px;
+	background: var(--wf-surface);
+	color: var(--wf-accent);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 560;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.watch:hover,
+.watch[aria-expanded="true"] {
+	border-color: var(--wf-accent);
+	background: var(--wf-tint);
+}
+.steps .watch {
+	margin-top: 8px;
+}
+.stream {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	background: var(--wf-surface);
+}
+.transcript,
+.streamDetail {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+}
+.streamDetail {
+	position: absolute;
+	inset: 0;
+	align-items: flex-start;
+	background: var(--wf-surface);
+}
+.streamPart {
+	flex: 1;
+	width: 100%;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
 }
 .panelTitle {
 	padding-block: 8px;
