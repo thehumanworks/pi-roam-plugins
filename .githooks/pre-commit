@@ -22,5 +22,5 @@ cp -R "$root/workflows/node_modules" "$stage/workflows/node_modules"
   ../node_modules/.bin/tsc -p .
   ../node_modules/.bin/biome check --error-on-warnings .
   ../node_modules/.bin/pi-roam plugin check .
-  node --import @earendil-works/pi-roam/v1/testing/register --test test/verification.test.ts test/engine.test.ts test/layout.test.ts test/image.test.ts
+  node --import @earendil-works/pi-roam/v1/testing/register --test test/verification.test.ts test/engine.test.ts test/layout.test.ts test/image.test.ts test/draft.test.ts
 )
