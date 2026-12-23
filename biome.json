@@ -1,0 +1,11 @@
+{
+	"root": true,
+	"extends": ["@earendil-works/pi-roam/biome.plugin.json"],
+	"linter": {
+		"rules": {
+			"suspicious": { "noExplicitAny": "error" },
+			"correctness": { "noUnusedVariables": "error", "noUnusedImports": "error" },
+			"style": { "noNonNullAssertion": "error" }
+		}
+	}
+}
