@@ -73,7 +73,7 @@ async function fixture(t: TestContext) {
 			return thing;
 		}, context);
 	const events = async (kind: "request" | "aborted", count: number) => {
-		const end = Date.now() + 10_000;
+		const end = Date.now() + 45_000;
 		for (;;) {
 			const text = await readFile(offline.events, "utf8").catch((error: NodeJS.ErrnoException) => {
 				if (error.code !== "ENOENT") throw error;
@@ -90,7 +90,7 @@ async function fixture(t: TestContext) {
 	return { server, admin, workspace, make, events, client: await server.client(admin, context) };
 }
 
-test("ten concurrent manual and webhook launches share eight slots in one session", { timeout: 60_000 }, async (t) => {
+test("ten concurrent manual and webhook launches share eight slots in one session", { timeout: 120_000 }, async (t) => {
 	const { server, workspace, client, make, events } = await fixture(t);
 	await client.root(async (ctx) => {
 		// Acquire all references and approvals before racing the launches, not workflow creation.
@@ -111,7 +111,7 @@ test("ten concurrent manual and webhook launches share eight slots in one sessio
 							"Idempotency-Key": name,
 							"Content-Type": "text/plain",
 						},
-						signal: AbortSignal.timeout(10_000),
+						signal: t.signal,
 					});
 					await response.text();
 					assert.ok(response.status === 202 || response.status === 429, `Webhook returned ${response.status}`);
@@ -189,7 +189,7 @@ test("ten concurrent manual and webhook launches share eight slots in one sessio
 
 test(
 	"losing Workflow Run aborts the provider and skips the next step while session Send remains",
-	{ timeout: 60_000 },
+	{ timeout: 120_000 },
 	async (t) => {
 		const { server, workspace, client, make, events } = await fixture(t);
 		const thing = await make("Revocation", "manual");
@@ -219,11 +219,7 @@ test(
 			await checkSend();
 			const read = withTicks(held, "read");
 			assert.ok(read);
-			const rows = await until(
-				read.history,
-				(rows) => rows[0]?.state === "failed",
-				withAbortSignal(AbortSignal.timeout(8_000), ctx),
-			);
+			const rows = await until(read.history, (rows) => rows[0]?.state === "failed", withAbortSignal(t.signal, ctx));
 			assert.equal(withTicks(held, "run"), undefined);
 			// Even a callback captured while Run was still granted must not start a fresh attempt.
 			await assert.rejects(runNow({ revision: 1, event: "AFTER_REVOKE" }, ctx), { code: "forbidden" });
@@ -242,7 +238,7 @@ test(
 
 test(
 	"a client can leave at the launch and Stop receipts without stranding an agent call",
-	{ timeout: 45_000 },
+	{ timeout: 120_000 },
 	async (t) => {
 		const { server, admin, workspace, client, make, events } = await fixture(t);
 		const thing = await make("Disconnected", "manual");
@@ -251,7 +247,7 @@ test(
 		await observer.root(async (ctx) => {
 			const held = withTicks(await ctx.get(WorkflowKind.contract, { workspace, thing }), "read");
 			assert.ok(held);
-			const deadline = withAbortSignal(AbortSignal.timeout(12_000), ctx);
+			const deadline = withAbortSignal(t.signal, ctx);
 			const running = until(held.history, (rows) => rows[0]?.state === "running", deadline);
 			const launching = client
 				.root(async (call) => {

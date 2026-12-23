@@ -50,7 +50,7 @@ export default defineFacet((host, self) => {
           }
           if (serialized.includes("STALL_FOR_STOP")) {
             request.signal.addEventListener("abort", () => record({ kind: "aborted" }), { once: true });
-            await setTimeout(15000, undefined, { signal: request.signal });
+            await setTimeout(120000, undefined, { signal: request.signal });
           }
           if (serialized.includes("RETURN_LONG_TEXT")) return fauxAssistantMessage("x".repeat(32769));
           if (serialized.includes("TRY_A_TOOL")) return fauxAssistantMessage([fauxToolCall("bash", { command: "printf forbidden" })], { stopReason: "toolUse" });
