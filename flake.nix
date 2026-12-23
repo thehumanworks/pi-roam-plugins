@@ -1,5 +1,5 @@
 {
-  description = "Pi Roam plugins: Keep awake and Scheduled tasks";
+  description = "Pi Roam plugins: Keep awake, Scheduled tasks and Workflows";
 
   # Pi Roam needs Node 26.15.1, and nixpkgs-unstable still has 26.15.0. Move this to nixpkgs-unstable once
   # `nix eval --raw github:NixOS/nixpkgs/nixpkgs-unstable#nodejs_26.version` says 26.15.1 or newer.
@@ -12,6 +12,7 @@
       plugins = [
         "keep-awake"
         "scheduled-tasks"
+        "workflows"
       ];
       eachSystem =
         f:
@@ -87,6 +88,11 @@
               ''
                 export HOME="$TMPDIR/home"
                 mkdir "$HOME"
+                # Bound esbuild threads when several independent Pi test servers start together.
+                if [ "${name}" = workflows ]; then
+                  export GOMAXPROCS=4
+                  export NODE_COMPILE_CACHE="$TMPDIR/node-compile-cache"
+                fi
                 cp -R ${source} src
                 chmod -R u+w src
                 cd src
@@ -136,6 +142,7 @@
               cd "$(git rev-parse --show-toplevel)"
               npm ci --ignore-scripts --no-audit --no-fund
               (cd scheduled-tasks && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+              (cd workflows && npm ci --legacy-peer-deps --omit=dev --ignore-scripts --no-audit --no-fund)
             '';
             format = command "format" (inEach "format");
             check = command "check" (inEach "check");

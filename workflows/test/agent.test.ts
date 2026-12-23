@@ -33,7 +33,7 @@ function input(text: string, extras: Partial<Invocation["node"]> = {}, images: I
 	return { node: { id: "step", kind: "agent", label: "Summarize", prompt: text, ...extras }, text, images };
 }
 
-test("workflow agents through the real Pi server and offline provider", { timeout: 90_000 }, async (t) => {
+test("workflow agents through the real Pi server and offline provider", { timeout: 200_000 }, async (t) => {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-workflow-agent-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const fixture = await recordingProvider(dir);
@@ -305,7 +305,7 @@ test("workflow agents through the real Pi server and offline provider", { timeou
 });
 
 async function eventually(test: () => Promise<boolean>): Promise<void> {
-	const end = Date.now() + 10_000;
+	const end = Date.now() + 45_000;
 	while (!(await test())) {
 		if (Date.now() >= end) assert.fail("Timed out waiting for the offline provider");
 		await sleep(30);

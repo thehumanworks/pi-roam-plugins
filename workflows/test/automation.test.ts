@@ -29,6 +29,7 @@ import {
 	type TestServer,
 	testModelProvider,
 	testServer,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { type Graph, type Run, type WorkflowId, WorkflowKind } from "../contract.ts";
 import { chain } from "../examples.ts";
@@ -110,7 +111,7 @@ async function signedIn(server: TestServer, workspace: WorkspaceId, who: PagePer
 				const rows = await until(
 					read.history,
 					(rows) => rows.length >= count && rows[0]?.state !== "running",
-					withAbortSignal(AbortSignal.timeout(9_000), ctx),
+					within("automatic run settlement", ctx),
 				);
 				const run = rows[0];
 				assert.equal(rows.length, count);
@@ -153,7 +154,7 @@ async function fixture(t: TestContext, withModel = false) {
 				method: "POST",
 				body,
 				headers,
-				signal: AbortSignal.timeout(5_000),
+				signal: t.signal,
 			});
 			return { status: response.status, text: await response.text() };
 		},
@@ -164,7 +165,7 @@ const storeIn = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(WorkflowStore, {});
 
 test(
 	"real webhooks run the approved revision once, rotate bearers and stop after any save",
-	{ timeout: 15_000 },
+	{ timeout: 120_000 },
 	async (t) => {
 		const { server, admin, asAdmin, post, withStore } = await fixture(t);
 		const workflow = await asAdmin.make("Deploy notices", HOOK_GRAPH);
@@ -221,7 +222,7 @@ test(
 	},
 );
 
-test("automatic runs belong to the approving person, who must retain Manage", { timeout: 15_000 }, async (t) => {
+test("automatic runs belong to the approving person, who must retain Manage", { timeout: 120_000 }, async (t) => {
 	const { server, workspace, asAdmin, post } = await fixture(t);
 	const workflow = await asAdmin.make("Delegated deploy", HOOK_GRAPH);
 	const delegate = await person(server, { name: "Delegate" }, context);
@@ -253,7 +254,7 @@ test("automatic runs belong to the approving person, who must retain Manage", { 
 
 test(
 	"the real store claims only due intervals, skips overlaps and advances one late claim",
-	{ timeout: 15_000 },
+	{ timeout: 120_000 },
 	async (t) => {
 		const { admin, workspace, asAdmin, withStore } = await fixture(t);
 		const period = 120_000;
@@ -317,28 +318,18 @@ test(
 
 test(
 	"the server timer fires an enabled one-minute schedule without a workflow view open",
-	{ timeout: 15_000 },
+	{ timeout: 180_000 },
 	async (t) => {
 		const { asAdmin, withStore } = await fixture(t);
 		const graph = scheduleGraph(1);
-		const early = await asAdmin.make("Earlier schedule to cancel", graph);
+		// Use the real clock. Changing Date.now also advances Chord's heartbeat and
+		// can disconnect another client or worker while this test is running.
 		const workflow = await asAdmin.make("Timer fires", graph);
-		const clock = Date.now;
-		let offset = 58_000;
-		const backwards = t.mock.method(Date, "now", () => clock() - offset);
-		try {
-			await asAdmin.activate(early, 1);
-			offset = 56_000;
-			await asAdmin.activate(workflow, 1);
-		} finally {
-			backwards.mock.restore();
-		}
+		await asAdmin.activate(workflow, 1);
 		const due = (await asAdmin.saved(workflow)).nextAt;
-		// Advancing the earliest slot wakes the runner after restoring Date.now; its real timer is about four seconds.
-		await asAdmin.activate(early, 1, false);
 		// Observe the store only until the server advances the slot. No client holds the workflow while it waits.
 		await withStore((store, ctx) =>
-			until(store.earliest, (at) => at === epochPlus(due, 60_000), withAbortSignal(AbortSignal.timeout(8_000), ctx)),
+			until(store.earliest, (at) => at === epochPlus(due, 60_000), within("the next schedule slot", ctx)),
 		);
 		const run = await asAdmin.settled(workflow, 1);
 		assert.deepEqual(
@@ -352,7 +343,7 @@ test(
 
 test(
 	"the real timer suspends a schedule whose approver was demoted, before claiming a run",
-	{ timeout: 15_000 },
+	{ timeout: 210_000 },
 	async (t) => {
 		const { server, admin, workspace, asAdmin, withStore } = await fixture(t, true);
 		const modelAnswer = "Answer from the offline provider";
@@ -371,7 +362,6 @@ test(
 			RESULT,
 		]);
 		const workflow = await asAdmin.make("Revoked schedule", graph);
-		const early = await asAdmin.make("Earlier schedule to cancel", scheduleGraph(1));
 
 		const before = await asAdmin.childSessions();
 		const { run } = await asDelegate.runNow(workflow, 1);
@@ -384,16 +374,7 @@ test(
 		assert.equal(sessions.length, before.length + 1, "the working agent step creates a session for the model call");
 
 		await asAdmin.grant(workflow, delegate, "admin");
-		const clock = Date.now;
-		let offset = 58_000;
-		const backwards = t.mock.method(Date, "now", () => clock() - offset);
-		try {
-			await asAdmin.activate(early, 1);
-			offset = 56_000;
-			await asDelegate.activate(workflow, 1);
-		} finally {
-			backwards.mock.restore();
-		}
+		await asDelegate.activate(workflow, 1);
 		const armed = await asAdmin.saved(workflow);
 		const approvedSessions = await asAdmin.childSessions();
 		assert.equal(
@@ -406,11 +387,10 @@ test(
 		await asAdmin.grant(workflow, delegate, "editor");
 		assert.equal(await asDelegate.canManage(workflow), false);
 		assert.ok(epochNow() < due, "the role must be withdrawn before the scheduled interval");
-		await asAdmin.activate(early, 1, false);
 
 		await Promise.all([
 			withStore((store, ctx) =>
-				until(store.earliest, (at) => at === NO_TIME || at > due, withAbortSignal(AbortSignal.timeout(8_000), ctx)),
+				until(store.earliest, (at) => at === NO_TIME || at > due, within("the next schedule slot", ctx)),
 			),
 			sleep(Math.max(0, due - epochNow() + 25), withAbortSignal(t.signal, context)),
 		]);
@@ -429,7 +409,7 @@ test(
 
 test(
 	"automatic agent calls and token rotations reuse one approved private session; archiving it suspends the webhook",
-	{ timeout: 40_000 },
+	{ timeout: 120_000 },
 	async (t) => {
 		const { admin, server, workspace, asAdmin, post } = await fixture(t, true);
 		const provider = await testModelProvider(
