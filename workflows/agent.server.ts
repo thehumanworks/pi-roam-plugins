@@ -1,0 +1,134 @@
+import {
+	type Ctx,
+	callerKeyOf,
+	type PiRoamPrincipal,
+	type SessionId,
+	type Source,
+	sessionOf,
+	until,
+	type WorkspaceId,
+	withAbortSignal,
+	withCancel,
+} from "@earendil-works/pi-roam/v1";
+import { callerOf, makeWorkspace, SessionAccess, Things, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { agentProblems, WorkflowAgent } from "./own.ts";
+import type { Invocation } from "./schema.ts";
+
+class LaunchFailure extends Error {}
+
+type Actor = Extract<Source, { kind: "person" | "agent" }>;
+
+/** One lazy session selection per run, one isolated conversation per invocation. The caller owns the run's lifetime. */
+export function createAgentRunner(
+	workspace: WorkspaceId,
+	by: Source,
+	run: string,
+	root: Ctx<PiRoamPrincipal>,
+): (input: Invocation) => Promise<string> {
+	let target: Promise<SessionId> | undefined;
+	return async (input) => {
+		try {
+			root.abortSignal?.throwIfAborted();
+			if (root.principal?.kind !== "server" || (by.kind !== "agent" && by.kind !== "person")) {
+				throw new LaunchFailure("This workflow needs an authorized person or session agent to run it.");
+			}
+			target ??= targetSession(workspace, by, run, root);
+			return await onSession(await target, by, input, root);
+		} catch (error) {
+			if (root.abortSignal?.aborted) throw new Error(agentProblems.stopped);
+			if (error instanceof LaunchFailure) throw new Error(error.message);
+			// Do not include a Chord error cause, provider payload, or caller-supplied text in run history.
+			throw new Error(
+				"Pi could not start the agent step. Check session access and make sure the chosen model is available.",
+			);
+		}
+	};
+}
+
+async function targetSession(
+	workspace: WorkspaceId,
+	by: Actor,
+	run: string,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<SessionId> {
+	const place = await root.get(WorkspaceKindOf, { workspace });
+	const kind = await until(place.kind, () => true, root).finally(() => place.release());
+	if (kind === null) throw new LaunchFailure("The workflow's workspace is no longer available.");
+	if (kind === SessionWorkspace.name) return sessionOf(workspace);
+	// The source worker already owns its models. Never lend it an unrelated chat's authority or make a broader
+	// worker for it. The caller checks the workflow Run tick against this source independently of session access.
+	if (by.kind === "agent") return by.session;
+
+	const things = await root.get(Things, {});
+	try {
+		const grant = await things.answerOf({ workspace, thing: workspace, callerKey: callerKeyOf(callerOf(by)) }, root);
+		if (grant?.makes?.includes(SessionWorkspace.name) !== true) {
+			throw new LaunchFailure(
+				"You cannot start a Pi session here. Ask a workspace admin for permission to create sessions.",
+			);
+		}
+		const name = `Workflow run ${run.slice(0, 12)}`;
+		const created = await makeWorkspace(
+			things,
+			SessionWorkspace,
+			{
+				workspace,
+				name,
+				// Pi inherits the workspace default (including null). Overrides belong to one step only.
+				input: { shared: false, location: null },
+				by,
+			},
+			root,
+		);
+		return sessionOf(created.workspace);
+	} finally {
+		things.release();
+	}
+}
+
+async function onSession(
+	session: SessionId,
+	by: Actor,
+	input: Invocation,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<string> {
+	if (by.kind === "agent" && session !== by.session) {
+		throw new LaunchFailure(
+			"A session agent may only run workflow steps in its own session. Ask a person who can send in this session to run it.",
+		);
+	}
+	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf(callerOf(by)) });
+	const { context: watching, cancel } = withCancel(root);
+	const revoked = new AbortController();
+	const canRun = (answer: { readonly ticks: readonly string[] } | null) =>
+		answer?.ticks.includes(by.kind === "person" ? "send" : "read") === true;
+	const forbidden = () =>
+		new LaunchFailure("You cannot send to this session's agent. Ask a session admin for access and try again.");
+	try {
+		if (!canRun(await until(access.answer, (value) => value !== undefined, watching))) throw forbidden();
+		// If the actor loses the tick while the remote call is in progress, cancel the worker's matching invocation.
+		void until(access.answer, (value) => value !== undefined && !canRun(value), watching).then(
+			() => revoked.abort(),
+			() => {
+				if (!watching.abortSignal?.aborted) revoked.abort();
+			},
+		);
+		const ctx = withAbortSignal(revoked.signal, root);
+		const agent = await root.get(WorkflowAgent, { session });
+		try {
+			const result = await agent.run(input, ctx);
+			if (revoked.signal.aborted) throw forbidden();
+			if (result.kind === "failed") throw new LaunchFailure(agentProblems[result.problem]);
+			return result.text;
+		} finally {
+			agent.release();
+		}
+	} catch (error) {
+		if (revoked.signal.aborted) throw forbidden();
+		throw error;
+	} finally {
+		cancel();
+		access.release();
+	}
+}

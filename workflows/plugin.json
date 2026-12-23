@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "nothumanwork.workflows",
+	"version": "0.1.0",
+	"title": "Workflows",
+	"description": "Build, run and share visual workflows with Pi agents, typed inputs and structured results. Start from the canvas, chat, a schedule or a webhook.",
+	"icon": "call_split",
+	"requires": ["pi.harness", "pi.sessions", "pi.providers"]
+}
