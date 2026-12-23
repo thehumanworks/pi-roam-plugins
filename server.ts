@@ -2,8 +2,9 @@ import { type Caller, callerKeyOf, defineFacet, NO_TIME, type Source } from "@ea
 import { serveSelections, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { EveryWorkflow, HISTORY_LIMIT, type Saved, type WorkflowId, WorkflowKind } from "./contract.ts";
 import { example } from "./examples.ts";
+import { serveFacts } from "./facts.ts";
 import { Runner, serveRunner } from "./runner.ts";
-import { refuse, serveStore, WorkflowStore } from "./store.ts";
+import { serveStore, WorkflowStore } from "./store.ts";
 import { serveWebhook } from "./webhook.ts";
 
 const gone: Saved = { graph: example("basic"), revision: 1, updatedAt: NO_TIME, nextAt: NO_TIME, enabled: false };
@@ -19,6 +20,7 @@ function actor(caller: Caller): Source {
 }
 export default defineFacet((host) => {
 	serveStore(host);
+	serveFacts(host);
 	serveRunner(host);
 	serveSelections(host, [EveryWorkflow]);
 	serveWebhook(host, async ({ workflow, digest, delivery, text }, ctx) =>
@@ -53,20 +55,11 @@ export default defineFacet((host) => {
 					await runner.publish({ workflow }, ctx);
 					return revision;
 				},
-				automate: async (settings, ctx) => {
-					const approval = await store.automate({ workflow, settings, by, workspace }, ctx);
-					await runner.publish({ workflow }, ctx);
-					return approval;
-				},
+				automate: (settings, ctx) => runner.automate({ workflow, settings, by, workspace }, ctx),
 				runNow: (launch, ctx) =>
 					runner.start({ workflow, request: { kind: "manual", workspace, by, launch } }, ctx),
 				chat: (launch, ctx) => runner.start({ workflow, request: { kind: "chat", workspace, by, launch } }, ctx),
-				cancel: async ({ run }, ctx) => {
-					if (!(await store.update({ workflow, run, owner, change: { kind: "cancel" } }, ctx)))
-						refuse("You have no active run with this ID.");
-					await runner.stop({ run }, ctx);
-					return null;
-				},
+				cancel: ({ run }, ctx) => runner.stop({ workflow, run, owner }, ctx),
 			};
 		},
 	});

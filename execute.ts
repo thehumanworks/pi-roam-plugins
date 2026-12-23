@@ -2,7 +2,16 @@
 import { byteLength, parents, plan, pointerParts } from "./graph.ts";
 import { validateImage } from "./image.ts";
 import type { Change } from "./run.ts";
-import { type Binding, type Graph, type Image, type Invocation, MAX_RESULT, MAX_TRACE, type Step } from "./schema.ts";
+import {
+	type Binding,
+	type Graph,
+	type Image,
+	type Invocation,
+	MAX_RESULT,
+	MAX_TEXT,
+	MAX_TRACE,
+	type Step,
+} from "./schema.ts";
 
 type Value = { text: string; image?: Image };
 type Inputs = Map<string, Value>;
@@ -19,7 +28,11 @@ export function validateInputs(graph: Graph, inputs: Binding[]): Inputs {
 			validateImage(image);
 			values.set(node.id, { text: "", image });
 		} else {
-			if (binding.type === "file" && binding.text.includes("\0")) throw new Error("Choose a UTF-8 text file.");
+			if (binding.type === "file") {
+				if (!binding.text.isWellFormed() || binding.text.includes("\0"))
+					throw new Error("Choose a UTF-8 text file.");
+				if (byteLength(binding.text) > MAX_TEXT) throw new Error("Choose a UTF-8 text file up to 32 KiB.");
+			}
 			values.set(node.id, { text: binding.text });
 		}
 	}

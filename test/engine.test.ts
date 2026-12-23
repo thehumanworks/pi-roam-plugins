@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { epochOf } from "@earendil-works/pi-roam/v1";
 import * as fc from "fast-check";
-import { changeStep, connect, imported, insert, move, newStep, remove } from "../commands.ts";
+import { addKinds, changeStep, connect, imported, insert, move, newStep, remove } from "../commands.ts";
 import { chain, example } from "../examples.ts";
 import { execute, parseResult, prepare } from "../execute.ts";
 import { automationIssue, byteLength, parents, runIssue, structuralIssue, trigger } from "../graph.ts";
@@ -141,6 +141,47 @@ describe("graph edits and execution", () => {
 		});
 	}
 
+	it("offers only an agent after an image and never redirects an invalid choice to another step", () => {
+		const photo: Input = { kind: "input", id: "photo", label: "Photo", type: "image" };
+		const graph = insert(example("brief"), photo, "writer");
+		assert.equal(runIssue(graph), null);
+		assert.deepEqual(addKinds(photo), ["agent"]);
+		for (const after of [photo.id, "missing", output.id]) {
+			const extra = newStep(graph, "output");
+			const draft = insert(graph, extra, after);
+			assert.deepEqual(draft.edges, graph.edges);
+			assert.deepEqual(parents(draft, extra.id), []);
+			assert.match(runIssue(draft) ?? "", /Connect an input to Result/);
+		}
+		const branch = insert(graph, first, photo.id);
+		assert.deepEqual(parents(branch, first.id), [photo.id]);
+		assert.deepEqual(parents(branch, "writer"), ["notes", photo.id]);
+	});
+
+	it("inserts a toolbar agent before the selected output only, leaving its sibling unchanged", async () => {
+		const other = { ...output, id: "other" };
+		const graph = chain([manual, supplement, output]);
+		graph.nodes.push(other);
+		graph.edges.push({ from: supplement.id, to: other.id });
+		assert.deepEqual(addKinds(output), ["agent"]);
+		const edited = insert(graph, first, output.id);
+		assert.deepEqual(parents(edited, first.id), [supplement.id]);
+		assert.deepEqual(parents(edited, output.id), [first.id]);
+		assert.deepEqual(parents(edited, other.id), [supplement.id]);
+		const results = await runGraph(edited, "", [], () => firstResult);
+		assert.equal(results.find((s) => s.id === output.id)?.result, firstResult);
+		assert.equal(results.find((s) => s.id === other.id)?.result, supplement.text);
+	});
+
+	it("keeps automatic placement when no source is selected", () => {
+		const graph = example("basic");
+		assert.deepEqual(addKinds(), ["input", "agent", "output"]);
+		const edited = insert(graph, first);
+		assert.deepEqual(parents(edited, first.id), ["input"]);
+		assert.deepEqual(parents(edited, output.id), [first.id]);
+		assert.equal(runIssue(edited), null);
+	});
+
 	it("still inserts an input into a simple manual path and reconnects it on removal", async () => {
 		const original = chain([manual, output]);
 		const graph = move(insert(original, supplement), [{ id: supplement.id, x: 1.25, y: -2.75 }]);
@@ -263,9 +304,10 @@ describe("file boundaries", () => {
 	it("accepts UTF-8 file text at the limit and rejects oversize, binary, duplicate and mismatched bindings", async () => {
 		const file: Input = { id: "notes", kind: "input", type: "file", label: "File" };
 		const graph = chain([manual, file, output]);
-		const binding = { id: file.id, type: "file", name: "notes.txt", text: "é".repeat(MAX_TEXT) } as const;
+		const binding = { id: file.id, type: "file", name: "notes.txt", text: "é".repeat(MAX_TEXT / 2) } as const;
 		assert.equal((await runGraph(graph, "", [binding])).at(-1)?.result, binding.text);
-		await assert.rejects(runGraph(graph, "", [{ ...binding, text: `${binding.text}x` }]), /32,768 characters/);
+		await assert.rejects(runGraph(graph, "", [{ ...binding, text: `${binding.text}x` }]), /32 KiB/);
+		assert.throws(() => prepare(graph, [{ ...binding, text: "bad\ud800" }]), /UTF-8/);
 		assert.throws(() => prepare(graph, [{ ...binding, text: "one\0two" }]), /UTF-8 text file/);
 		assert.throws(() => prepare(graph, [binding, binding]), /only once/);
 		assert.throws(() => prepare(graph, [{ id: file.id, type: "text", text: "no" }]), /wrong type/);

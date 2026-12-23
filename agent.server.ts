@@ -6,6 +6,7 @@ import {
 	type Source,
 	sessionOf,
 	until,
+	Workspace,
 	type WorkspaceId,
 	withAbortSignal,
 	withCancel,
@@ -25,6 +26,7 @@ export function createAgentRunner(
 	by: Source,
 	run: string,
 	root: Ctx<PiRoamPrincipal>,
+	approvedSession?: SessionId,
 ): (input: Invocation) => Promise<string> {
 	let target: Promise<SessionId> | undefined;
 	return async (input) => {
@@ -32,6 +34,12 @@ export function createAgentRunner(
 			root.abortSignal?.throwIfAborted();
 			if (root.principal?.kind !== "server" || (by.kind !== "agent" && by.kind !== "person")) {
 				throw new LaunchFailure("This workflow needs an authorized person or session agent to run it.");
+			}
+			if (approvedSession) {
+				if (by.kind !== "person" || !(await approvedSessionValid(workspace, approvedSession, by, root))) {
+					throw new LaunchFailure("The approved execution session is no longer available.");
+				}
+				return await onSession(approvedSession, by, input, root);
 			}
 			target ??= targetSession(workspace, by, run, root);
 			return await onSession(await target, by, input, root);
@@ -46,11 +54,49 @@ export function createAgentRunner(
 	};
 }
 
+// Only explicit human activation may provision a session for unattended runs.
+// The server stores this binding privately, never in an imported or shared graph.
+export async function automationSession(
+	workspace: WorkspaceId,
+	by: Extract<Source, { kind: "person" }>,
+	workflow: string,
+	ctx: Ctx<PiRoamPrincipal>,
+) {
+	const session = await targetSession(workspace, by, workflow, ctx, true);
+	if (!(await approvedSessionValid(workspace, session, by, ctx)))
+		throw new LaunchFailure("You need Send permission in the execution session.");
+	return session;
+}
+
+export async function approvedSessionValid(
+	workspace: WorkspaceId,
+	session: SessionId,
+	by: Extract<Source, { kind: "person" }>,
+	ctx: Ctx<PiRoamPrincipal>,
+) {
+	const access = await ctx.get(SessionAccess, { session, callerKey: callerKeyOf(callerOf(by)) });
+	try {
+		const answer = await until(access.answer, (value) => value !== undefined, ctx);
+		if (!answer?.ticks.includes("send")) return false;
+	} finally {
+		access.release();
+	}
+	if (session === workspace) return true;
+	const child = await ctx.get(Workspace, { workspace: session });
+	try {
+		const info = child.info.value;
+		return info.present && info.kind === SessionWorkspace.name && info.parent === workspace && info.private;
+	} finally {
+		child.release();
+	}
+}
+
 async function targetSession(
 	workspace: WorkspaceId,
 	by: Actor,
 	run: string,
 	root: Ctx<PiRoamPrincipal>,
+	automatic = false,
 ): Promise<SessionId> {
 	const place = await root.get(WorkspaceKindOf, { workspace });
 	const kind = await until(place.kind, () => true, root).finally(() => place.release());
@@ -68,7 +114,7 @@ async function targetSession(
 				"You cannot start a Pi session here. Ask a workspace admin for permission to create sessions.",
 			);
 		}
-		const name = `Workflow run ${run.slice(0, 12)}`;
+		const name = automatic ? `Workflow automation ${run.slice(-8)}` : `Workflow run ${run.slice(-8)}`;
 		const created = await makeWorkspace(
 			things,
 			SessionWorkspace,

@@ -9,7 +9,7 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { HISTORY_LIMIT, type WorkflowId } from "../contract.ts";
+import { HISTORY_LIMIT, type WorkflowId, WorkflowKind } from "../contract.ts";
 import { example } from "../examples.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -347,4 +347,48 @@ it("allows an explicitly shared viewer to copy the graph but not see another age
 	assert.match(seen.cancel, /not run/);
 	assert.match(seen.save, /not edit/);
 	assert.doesNotMatch(JSON.stringify(seen), /private value/);
+});
+
+it("runs a Global workflow through an authorized child session, without borrowing its creator's identity", async () => {
+	const admin = await owner(t, context);
+	const { workflow, workspace } = await t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const workspace = await things.pi({}, ctx);
+		return {
+			workspace,
+			workflow: (
+				await makeThing(
+					things,
+					WorkflowKind,
+					{
+						workspace,
+						name: "From above",
+						by: { kind: "person", person: admin.person },
+						input: { graph: example("basic") },
+					},
+					ctx,
+				)
+			).thing,
+		};
+	}, context);
+	const client = await t.client(admin, context);
+	await client.root(async (ctx) => {
+		const hold = await ctx.get(Workspace, { workspace: h.workspace });
+		const hide = withTicks(hold, "hide"),
+			share = withTicks(hold, "share");
+		assert.ok(hide && share);
+		await hide.hideThing({ thing: workflow, shown: true }, ctx);
+		await share.setRole({ thing: workflow, party: { kind: "agent", session: h.session }, role: "participant" }, ctx);
+	}, context);
+	const result = await script(`
+ const workflow=${JSON.stringify(workflow)};
+ const launch=await tools[T+"run"]({workflow,revision:1});
+ return await tools[T+"result"]({workflow,...launch,wait:5});
+ `);
+	assert.equal(result.result.state, "succeeded", JSON.stringify(result));
+	assert.equal(result.result.steps.at(-1).result, "Hello, Pi!");
+	await client.root(async (ctx) => {
+		const read = withTicks(await ctx.get(WorkflowKind.contract, { workspace, thing: workflow }), "read");
+		assert.deepEqual(read?.history.value, []);
+	}, context);
 });
