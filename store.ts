@@ -360,7 +360,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					try {
 						steps =
 							request.kind === "manual" || request.kind === "chat"
-								? prepare(graph, request.launch.inputs ?? [])
+								? prepare(graph, request.launch.inputs ?? [], request.launch.event)
 								: plan(graph);
 					} catch (error) {
 						refuse(error instanceof Error ? error.message : "Invalid input.");

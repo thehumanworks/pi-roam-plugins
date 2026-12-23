@@ -5,7 +5,15 @@ import * as fc from "fast-check";
 import { addKinds, changeStep, connect, imported, insert, move, newStep, remove } from "../commands.ts";
 import { chain, example } from "../examples.ts";
 import { execute, parseResult, prepare } from "../execute.ts";
-import { automationIssue, byteLength, parents, runIssue, structuralIssue, trigger } from "../graph.ts";
+import {
+	automationIssue,
+	byteLength,
+	needsEventPrompt,
+	parents,
+	runIssue,
+	structuralIssue,
+	trigger,
+} from "../graph.ts";
 import { pending, transition } from "../run.ts";
 import { type Binding, type Graph, type Input, type Invocation, MAX_GRAPH_BYTES, MAX_TEXT } from "../schema.ts";
 
@@ -16,7 +24,7 @@ async function runGraph(
 	bindings: Binding[] = [],
 	respond?: (input: Invocation) => string,
 ) {
-	const steps = prepare(graph, bindings);
+	const steps = prepare(graph, bindings, event);
 	const mode = trigger(graph)?.mode;
 	assert.ok(mode);
 	let clock = 1;
@@ -204,6 +212,156 @@ describe("graph edits and execution", () => {
 			() => prepare(connect(base, { from: manual.id, to: output.id }), []),
 			/Disconnect the current input/,
 		);
+	});
+});
+
+describe("connected agent prompts", () => {
+	const agent = { id: "agent", kind: "agent", label: "Pi agent", prompt: "" } as const;
+
+	it("uses the connected value verbatim, including run overrides, without changing the graph", async () => {
+		const graph = insert(example("basic"), agent, "input");
+		const saved = structuredClone(graph);
+		assert.equal(runIssue(graph), null);
+		for (const override of [undefined, "  Write a haiku.\nAbout snow. 🌙  ", undefined]) {
+			const bindings: Binding[] = override === undefined ? [] : [{ id: "input", type: "text", text: override }];
+			const report = await runGraph(graph, "not connected", bindings, ({ node, text, images }) => {
+				assert.equal(node.prompt, "");
+				assert.equal(text, override ?? "Hello, Pi!");
+				assert.deepEqual(images, []);
+				return "Here is the poem.";
+			});
+			assert.equal(report.at(-1)?.result, "Here is the poem.");
+			assert.deepEqual(graph, saved);
+		}
+	});
+
+	it("can ask for text at run time, but never sends an empty prompt or just a source ID", async () => {
+		const graph = chain([manual, { ...supplement, text: "" }, { ...agent, prompt: " \t" }, output]);
+		assert.equal(runIssue(graph), null);
+		assert.throws(() => prepare(graph, []), /Supply an input for Notes/);
+		await assert.rejects(
+			runGraph(graph, "unconnected event", [{ id: "notes", type: "text", text: " \n " }]),
+			/empty prompt|prompt.*empty|nonblank/i,
+		);
+		const steps = await runGraph(
+			graph,
+			"",
+			[{ id: "notes", type: "text", text: "From the form" }],
+			({ text }) => text,
+		);
+		assert.equal(steps.at(-1)?.result, "From the form");
+	});
+
+	it("reads only direct sources and follows rewiring, files and upstream answers without copying defaults", async () => {
+		const file = { id: "file", kind: "input", type: "file", label: "Task" } as const;
+		const second = { ...agent, id: "next", system: "Keep answers brief." };
+		const graph = chain([manual, file, agent, second, output]);
+		const prompts: string[] = [];
+		const report = await runGraph(
+			graph,
+			"ignored",
+			[{ type: "file", id: file.id, name: "task.txt", text: "File task" }],
+			({ node, text }) => {
+				prompts.push(text);
+				if (node.id === agent.id) return "Next task";
+				assert.equal(node.system, second.system);
+				return "Done";
+			},
+		);
+		assert.deepEqual(prompts, ["File task", "Next task"]);
+		assert.equal(report.at(-1)?.result, "Done");
+		const rewired = remove(graph, agent.id);
+		assert.equal(
+			(
+				await runGraph(
+					rewired,
+					"",
+					[{ type: "file", id: file.id, name: "task.txt", text: "New task" }],
+					({ text }) => text,
+				)
+			).at(-1)?.result,
+			"New task",
+		);
+	});
+
+	it("combines connected text in stable ID order and preserves existing instructions when present", async () => {
+		const graph = insert(
+			chain([manual, supplement, agent, output]),
+			{ ...supplement, id: "a", text: "Translate this." },
+			agent.id,
+		);
+		graph.edges.reverse();
+		const input = "[a]\nTranslate this.\n\n[notes]\nUse informal Spanish.";
+		for (const prompt of ["", " \t", "Keep it short."]) {
+			const edited = changeStep(graph, { ...agent, prompt });
+			const steps = await runGraph(edited, "", [], ({ text }) => text);
+			assert.equal(steps.at(-1)?.result, prompt.trim() ? `${prompt}\n\n${input}` : input);
+		}
+	});
+
+	it("keeps a connected image separate from the user text and does not let its ID become the prompt", async () => {
+		const photo = { id: "photo", kind: "input", type: "image", label: "Photo" } as const;
+		const graph = insert(chain([manual, supplement, agent, output]), photo, agent.id);
+		const image = {
+			mimeType: "image/png",
+			data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+		} as const;
+		const steps = await runGraph(graph, "", [{ id: "photo", type: "image", image }], ({ text, images }) => {
+			assert.equal(text, supplement.text);
+			assert.deepEqual(images, [image]);
+			return "Done";
+		});
+		assert.equal(steps.at(-1)?.result, "Done");
+	});
+
+	it("follows the wire when the source, binding and order change, never an unrelated value", async () => {
+		await fc.assert(
+			fc.asyncProperty(fc.boolean(), fc.boolean(), fc.string({ maxLength: 256 }), async (swap, bind, value) => {
+				const task = `  ${value}  🌱\n`;
+				const input = { ...supplement, id: swap ? "z" : "a", text: bind ? "old value" : task };
+				const unrelated = { ...supplement, id: swap ? "a" : "z", text: "private side branch" };
+				const graph = chain([manual, input, agent, output]);
+				graph.nodes.push(unrelated, { ...output, id: "side" });
+				graph.edges.push({ from: manual.id, to: unrelated.id }, { from: unrelated.id, to: "side" });
+				if (swap) {
+					graph.nodes.reverse();
+					graph.edges.reverse();
+				}
+				const report = await runGraph(
+					graph,
+					"not connected",
+					bind ? [{ id: input.id, type: "text", text: task }] : [],
+					({ text }) => text,
+				);
+				assert.equal(report.find((step) => step.id === output.id)?.result, task);
+				assert.equal(report.find((step) => step.id === "side")?.result, unrelated.text);
+			}),
+			{ seed: 741027, numRuns: 100 },
+		);
+	});
+
+	it("an image, a manual start, a timer or system instructions alone are not a user prompt", () => {
+		const image = { id: "img", kind: "input", type: "image", label: "Photo" } as const;
+		for (const graph of [
+			chain([manual, agent, output]),
+			chain([{ ...manual, mode: "schedule", everyMinutes: 5 }, agent, output]),
+			chain([manual, image, { ...agent, system: "You describe photos." }, output]),
+			remove(chain([manual, supplement, agent, output]), supplement.id),
+		])
+			assert.match(runIssue(graph) ?? "", /instructions.*Pi agent|Pi agent.*instructions/i);
+	});
+
+	it("chat and webhook messages can be the prompt, but empty messages cannot reach the model", async () => {
+		for (const mode of ["chat", "webhook"] as const) {
+			const graph = chain([{ ...manual, mode }, agent, output]);
+			assert.equal(needsEventPrompt(graph), true);
+			assert.equal(needsEventPrompt(insert(graph, supplement, agent.id)), false);
+			assert.equal(
+				(await runGraph(graph, "Write a haiku.", [], ({ text }) => text)).at(-1)?.result,
+				"Write a haiku.",
+			);
+			await assert.rejects(runGraph(graph, " \t"), /empty prompt|prompt.*empty|nonblank/i);
+		}
 	});
 });
 

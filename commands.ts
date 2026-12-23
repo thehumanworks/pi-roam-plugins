@@ -1,7 +1,7 @@
 // Visual edits are pure graph-to-graph commands shared by both views.
 import { checkValue } from "@earendil-works/pi-roam/v1";
-import { allowed, byteLength, order, structuralIssue, trigger } from "./graph.ts";
-import { type Edge, Graph, MAX_GRAPH_BYTES, type Step } from "./schema.ts";
+import { allowed, byteLength, order, providesPrompt, structuralIssue, trigger } from "./graph.ts";
+import { type Agent, type Edge, Graph, MAX_GRAPH_BYTES, type Step } from "./schema.ts";
 
 export function imported(text: string): Graph {
 	if (byteLength(text) > MAX_GRAPH_BYTES * 2) throw new Error("Choose a smaller workflow file.");
@@ -25,6 +25,14 @@ export function stepsOf(graph: Graph): Step[] {
 	const ids = order([...byId.keys()], graph.edges);
 	return ids?.flatMap((id) => byId.get(id) ?? []) ?? graph.nodes;
 }
+/** Both views describe the live wire, never a copy of an upstream default. */
+export function agentSummary(node: Agent, sources: Step[]): string {
+	if (node.prompt.trim()) return node.prompt;
+	if (!sources.some(providesPrompt)) return "Add instructions";
+	const [first] = sources;
+	return first && sources.length === 1 ? `Prompt: ${first.label}` : `Prompt: ${sources.length} sources`;
+}
+
 export type AddKind = "input" | "agent" | "output";
 export function addKinds(from?: Step): readonly AddKind[] {
 	if (from?.kind === "output" || (from?.kind === "input" && from.type === "image")) return ["agent"];

@@ -12,8 +12,8 @@ import {
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, useState } from "react";
-import { type AddKind, addKinds, connect, stepsOf, unlink } from "./commands.ts";
-import { allowed, parents, structuralIssue } from "./graph.ts";
+import { type AddKind, addKinds, agentSummary, connect, stepsOf, unlink } from "./commands.ts";
+import { allowed, providesPrompt, sourcesOf, structuralIssue } from "./graph.ts";
 import { StepIcon } from "./icons.tsx";
 import { type Agent, type Graph, type Input, MAX_TEXT, type Output, type Step, type Trigger } from "./schema.ts";
 import s from "./workflows.module.css";
@@ -29,14 +29,14 @@ const notes = {
 };
 const types = { text: "Text", image: "Image", file: "Text file" };
 
-function summary(node: Step) {
+function summary(node: Step, sources: Step[]) {
 	switch (node.kind) {
 		case "trigger":
 			return modes[node.mode] + (node.mode === "schedule" ? ` · every ${node.everyMinutes ?? "?"} min` : "");
 		case "input":
 			return types[node.type] + (node.type !== "text" || !node.text ? " · supplied at run time" : ` · ${node.text}`);
 		case "agent":
-			return node.prompt || "Add instructions";
+			return agentSummary(node, sources);
 		case "output":
 			return node.format === "json" ? `JSON ${node.pointer ?? ""}` : "Text";
 	}
@@ -55,9 +55,10 @@ export function Steps({ graph, editable, selected, onSelect, onInsert, states }:
 		<div className={s.steps} data-workflow-steps="">
 			<ol>
 				{rows.map((node, index) => {
-					const from = parents(graph, node.id)
-						.map((id) => rows.find((n) => n.id === id)?.label)
-						.join(", ");
+					const sources = sourcesOf(graph, node.id);
+					const from = sources.map((n) => n.label).join(", ");
+					const showsSource =
+						node.kind === "agent" && !node.prompt.trim() && sources.length === 1 && sources.some(providesPrompt);
 					const status = states.get(node.id);
 					return (
 						<li key={node.id}>
@@ -71,8 +72,10 @@ export function Steps({ graph, editable, selected, onSelect, onInsert, states }:
 											{index + 1} · {node.kind}
 										</span>
 										<strong>{node.label}</strong>
-										<small>{summary(node)}</small>
-										{node.kind !== "trigger" && <small>{from ? `From ${from}` : "Not connected"}</small>}
+										<small>{summary(node, sources)}</small>
+										{node.kind !== "trigger" && !showsSource && (
+											<small>{from ? `From ${from}` : "Not connected"}</small>
+										)}
 									</span>
 									{status && status !== "pending" && (
 										<span className={s.dot} title={status} data-status={status} />
@@ -99,7 +102,7 @@ export function Steps({ graph, editable, selected, onSelect, onInsert, states }:
 }
 const kinds = {
 	input: ["Input", "Ask for text, an image or a UTF-8 file."],
-	agent: ["Pi agent", "Run a prompt on the connected values."],
+	agent: ["Pi agent", "Use connected text as the prompt or add instructions."],
 	output: ["Output", "Return text or select a value from JSON."],
 } as const;
 function addHint(from?: Step) {
@@ -166,7 +169,13 @@ export function Inspector({ node, graph, workspace, editable, onChange, onGraph,
 			{node.kind === "trigger" && <TriggerFields node={node} editable={editable} onChange={onChange} />}
 			{node.kind === "input" && <InputFields node={node} editable={editable} onChange={onChange} />}
 			{node.kind === "agent" && (
-				<AgentFields node={node} workspace={workspace} editable={editable} onChange={onChange} />
+				<AgentFields
+					node={node}
+					sources={sourcesOf(graph, node.id)}
+					workspace={workspace}
+					editable={editable}
+					onChange={onChange}
+				/>
 			)}
 			{node.kind === "output" && <OutputFields node={node} editable={editable} onChange={onChange} />}
 			{automation}
@@ -380,27 +389,83 @@ function InputFields({ node, editable, onChange }: Fields<Input>) {
 	);
 }
 const INFO = ["info"] as const;
-function AgentFields({ node, workspace, editable, onChange }: Fields<Agent> & { workspace: WorkspaceId }) {
+function promptPreview(source: Step) {
+	if (source.kind === "agent") return "Agent reply at run time";
+	if (source.kind === "trigger") {
+		switch (source.mode) {
+			case "chat":
+				return "Chat message at run time";
+			case "webhook":
+				return "Webhook body at run time";
+			case "manual":
+				return "Context · Optional event text";
+			case "schedule":
+				return "Context · Scheduled start time or test event";
+		}
+	}
+	if (source.kind === "input") {
+		if (source.type === "image") return "Attachment · Image supplied at run time";
+		if (source.type === "file") return "File contents at run time";
+		return source.text?.trim() ? source.text : "Text supplied at run time";
+	}
+	return "";
+}
+
+function AgentFields({
+	node,
+	sources,
+	workspace,
+	editable,
+	onChange,
+}: Fields<Agent> & { workspace: WorkspaceId; sources: Step[] }) {
 	const place = useWorkspace(workspace, INFO);
 	const inSession = place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name;
 	const models = useSessionModels(workspace, inSession ? "own" : "new");
 	const nearest = useNearestDefaults(workspace);
 	const fallback = !inSession && nearest.kind === "ready" ? nearest.defaults?.model : null;
+	const linked = sources.some(providesPrompt);
 	return (
 		<>
+			{sources.length > 0 && (
+				<div className={s.promptSources} data-prompt-sources="">
+					<strong>{linked && !node.prompt.trim() ? "Prompt from" : "Connected inputs"}</strong>
+					{sources.map((source) => (
+						<div key={source.id} className={s.promptSource}>
+							<span className={s.mark} data-kind={source.kind}>
+								<StepIcon kind={source.kind} />
+							</span>
+							<span className={s.grow}>
+								<strong title={source.id}>
+									{source.label}
+									{sources.length > 1 ? ` · ${source.id}` : ""}
+								</strong>
+								<small>{promptPreview(source)}</small>
+							</span>
+						</div>
+					))}
+				</div>
+			)}
 			<label className={s.field}>
-				Instructions
+				{linked ? "Instructions (optional)" : "Instructions"}
 				<textarea
-					rows={5}
+					rows={linked ? 3 : 5}
 					data-prompt=""
 					readOnly={!editable}
 					maxLength={12000}
 					value={node.prompt}
-					placeholder="Summarize the connected inputs."
+					placeholder={linked ? "Leave blank to use the connected text." : "What should the agent do?"}
 					onChange={(e) => onChange({ ...node, prompt: e.currentTarget.value })}
 				/>
 			</label>
-			<p>Pi appends connected values in step ID order. Each agent starts fresh without chat history or tools.</p>
+			<p>
+				{sources.length > 1
+					? "Pi sends instructions first, then connected values in step ID order. "
+					: linked &&
+						(node.prompt.trim()
+							? "Pi sends your instructions before the connected text. "
+							: "Pi uses the connected text for this run as the prompt. ")}
+				Each agent starts fresh without chat history or tools.
+			</p>
 			<label className={s.field}>
 				System prompt (optional)
 				<textarea

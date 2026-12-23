@@ -343,6 +343,26 @@
 	gap: 18px;
 	padding: 16px;
 }
+.promptSources {
+	background: var(--wf-tint);
+	border-radius: 10px;
+	display: grid;
+	gap: 8px;
+	padding: 12px;
+}
+.promptSource {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+.promptSource .grow small {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
 .field {
 	display: flex;
 	flex-direction: column;

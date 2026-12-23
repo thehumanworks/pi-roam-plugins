@@ -1,6 +1,6 @@
 {
 	"name": "@nothumanwork/pi-roam-workflows",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Visual workflows for people and Pi agents on desktop and mobile.",
 	"type": "module",
 	"repository": {

@@ -43,6 +43,36 @@ export function parents(graph: Graph, id: string): string[] {
 		.map((edge) => edge.from)
 		.sort();
 }
+
+/** A connection references its source, not a copy of a default. Order by source ID, not position. */
+export function sourcesOf(graph: Graph, id: string): Step[] {
+	const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+	return parents(graph, id).flatMap((parent) => nodes.get(parent) ?? []);
+}
+
+/** A start signal, clock time or image may add context, but is not a task by itself. */
+export function providesPrompt(source: Step): boolean {
+	switch (source.kind) {
+		case "input":
+			return source.type !== "image";
+		case "trigger":
+			return source.mode === "chat" || source.mode === "webhook";
+		case "agent":
+			return true;
+		case "output":
+			return false;
+	}
+}
+
+/** A direct message is required if it is an agent's only possible prompt. */
+export function needsEventPrompt(graph: Graph): boolean {
+	return graph.nodes.some((node) => {
+		if (node.kind !== "agent" || node.prompt.trim()) return false;
+		const tasks = sourcesOf(graph, node.id).filter(providesPrompt);
+		return tasks.length === 1 && tasks[0]?.kind === "trigger";
+	});
+}
+
 export function allowed(from: Step, to: Step): boolean {
 	if (from.id === to.id || from.kind === "output" || to.kind === "trigger") return false;
 	if (to.kind === "input") return from.kind === "trigger";
@@ -100,12 +130,13 @@ export function runIssue(graph: Graph): string | null {
 	if (start?.mode === "schedule" && start.everyMinutes === undefined) return "Set how often this workflow should run.";
 	if (!graph.nodes.some((step) => step.kind === "output")) return "Add an output to see a result.";
 	for (const node of graph.nodes) {
-		const upstream = parents(graph, node.id);
+		const upstream = sourcesOf(graph, node.id);
 		if (node.kind !== "trigger" && !upstream.length) return `Connect an input to ${node.label}.`;
 		if (node.kind !== "output" && !graph.edges.some((edge) => edge.from === node.id))
 			return `Connect ${node.label} to the next step.`;
 		if (node.kind === "agent") {
-			if (!node.prompt.trim()) return `Add instructions for ${node.label}.`;
+			if (!node.prompt.trim() && !upstream.some(providesPrompt))
+				return `Connect text or add instructions for ${node.label}.`;
 			if (node.model && (!node.model.provider.trim() || !node.model.model.trim()))
 				return `Choose a model for ${node.label}.`;
 		}

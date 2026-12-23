@@ -231,17 +231,19 @@ it("runs an agent step saved by code mode through a real session worker and its 
 		version: 1,
 		nodes: [
 			{ kind: "trigger", mode: "manual", id: "start", label: "Start" },
+			{ kind: "input", id: "task", label: "Task", type: "text", text: "Return the configured JSON answer." },
 			{
 				kind: "agent",
 				id: "model",
 				label: "Test model",
-				prompt: "Return the configured JSON answer.",
+				prompt: "",
 				model: { provider, model: ids.model("faux-1"), thinking: "off" },
 			},
 			{ kind: "output", id: "out", label: "Answer", format: "json", pointer: "/answer" },
 		],
 		edges: [
-			{ from: "start", to: "model" },
+			{ from: "start", to: "task" },
+			{ from: "task", to: "model" },
 			{ from: "model", to: "out" },
 		],
 	};
@@ -249,10 +251,12 @@ it("runs an agent step saved by code mode through a real session worker and its 
 		const T = "nothumanwork__workflows__workflow__";
 		const base = await tools[T + "make"]({ name: "Model workflow" });
 		const saved = await tools[T + "save"]({ ...base, revision: 1, graph: ${JSON.stringify(graph)} });
-		const key = { ...base, ...await tools[T + "run"]({ ...base, ...saved, event: "Sample input." }) };
+		const empty = await tools[T + "run"]({ ...base, ...saved, inputs:[{id:"task",type:"text",text:"  "}] }).catch(String);
+		const previous = (await tools[T + "read"](base)).latest;
+		const key = { ...base, ...await tools[T + "run"]({ ...base, ...saved }) };
 		const { result } = await tools[T + "result"]({ ...key, wait: 15 });
 		const { output } = await tools[T + "output"]({ ...key, step: "out" });
-		return { result, output };
+		return { result, output, empty, previous };
 	`;
 	const driver = await testModelProvider(
 		t,
@@ -296,7 +300,9 @@ it("runs an agent step saved by code mode through a real session worker and its 
 	assert.ok(transcript?.role === "toolResult");
 	const text = transcript.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 	assert.equal(transcript.isError, false, text);
-	const { result, output } = JSON.parse(text.slice(text.indexOf("{")));
+	const { result, output, empty, previous } = JSON.parse(text.slice(text.indexOf("{")));
+	assert.match(empty, /prompt.*empty/i);
+	assert.equal(previous, null, "a rejected empty prompt leaves no run");
 	assert.equal(result?.state, "succeeded", text);
 	assert.equal(result.revision, 2);
 	assert.equal(result.steps.find((step: { id: string }) => step.id === "model")?.state, "succeeded");
