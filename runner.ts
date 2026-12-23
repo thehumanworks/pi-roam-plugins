@@ -138,6 +138,10 @@ export function serveRunner(host: FacetHost<PiRoamPrincipal>) {
 									bindings,
 									event,
 									ask,
+									link: async (step, session) => {
+										// Its own small write: it neither holds up the run nor ends with it.
+										await store.link({ workflow, session: { run, step, ...session } }, ctx);
+									},
 									update: async (change) => {
 										root.abortSignal?.throwIfAborted();
 										return store.update({ workflow, run, change }, root);

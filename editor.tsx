@@ -30,6 +30,7 @@ import { Graph, MAX_NODES, type Step, type WorkflowKind } from "./contract.ts";
 import { beginSave, type Draft, type Drafts, finishSave, dirty as isDirty, load, restore, revise } from "./draft.ts";
 import { allowed, runIssue, structuralIssue } from "./graph.ts";
 import { Copy, RunForm, RunHistory } from "./runs.tsx";
+import type { Live } from "./session.tsx";
 import { AddMenu, Done, Inspector, Steps } from "./steps.tsx";
 import s from "./workflows.module.css";
 
@@ -48,13 +49,14 @@ export function DraftWarning() {
 	return null;
 }
 
-export const READ = ["name", "saved", "history"] as const;
+export const READ = ["name", "saved", "history", "sessions"] as const;
 export type EditorProps = ThingViewProps<typeof WorkflowKind, typeof READ>;
 
 type Panel =
 	| { kind: "step"; id: string }
 	| { kind: "add"; after?: string }
-	| { kind: "history"; run: string | null }
+	// `watch`: the step whose live session is open. Without it, the plain status shows.
+	| { kind: "history"; run: string | null; watch?: string }
 	| { kind: "run"; revision: number; graph: Graph }
 	| { kind: "options" };
 export function Editor(props: EditorProps) {
@@ -62,7 +64,7 @@ export function Editor(props: EditorProps) {
 }
 
 function Builder({ held, workspace, thing }: EditorProps) {
-	const { saved, name, history } = held.data;
+	const { saved, name, history, sessions } = held.data;
 	const { edit, run, manage } = held.can;
 	const links = useLinks();
 	const publicHref = usePublicHref();
@@ -107,6 +109,18 @@ function Builder({ held, workspace, thing }: EditorProps) {
 	const states = new Map(
 		!dirty && selectedRun?.revision === saved.revision ? selectedRun.steps.map((r) => [r.id, r.state]) : [],
 	);
+	// Tied to its exact run. When that leaves the history, the panel falls back to a summary, never to another
+	// run's session or its Stop.
+	const watching = panel?.kind === "history" && selectedRun?.run === panel.run ? panel.watch : undefined;
+	const watch = (run: string, step: string | undefined) =>
+		show({ kind: "history", run, ...(step === undefined ? {} : { watch: step }) });
+	const linked = new Set(sessions.filter((link) => link.run === selectedRun?.run).map((link) => link.step));
+	const live: Live = {
+		// As the states: a run of another revision, or edits since, say nothing about the steps on the board.
+		sessions: states.size ? linked : new Set(),
+		watching,
+		onWatch: (step) => selectedRun && watch(selectedRun.run, step === watching ? undefined : step),
+	};
 	const selected = panel?.kind === "step" ? graph.nodes.find((n) => n.id === panel.id) : undefined;
 	const close = () => {
 		if (sheet.isOpen("tools")) sheet.close();
@@ -323,6 +337,9 @@ function Builder({ held, workspace, thing }: EditorProps) {
 		) : panel?.kind === "history" ? (
 			<RunHistory
 				runs={history}
+				sessions={sessions}
+				watching={watching}
+				onWatch={watch}
 				selected={panel.run}
 				onChoose={(id) => setPanel({ kind: "history", run: id })}
 				onClose={overlay ? undefined : close}
@@ -455,6 +472,7 @@ function Builder({ held, workspace, thing }: EditorProps) {
 							selected={selected?.id ?? null}
 							editable={editable}
 							states={states}
+							live={live}
 							onSelect={select}
 							onInsert={startAdd}
 							onMove={(positions) => commit(move(graph, positions))}
@@ -467,6 +485,7 @@ function Builder({ held, workspace, thing }: EditorProps) {
 							selected={selected?.id ?? null}
 							editable={editable}
 							states={states}
+							live={live}
 							onSelect={select}
 							onInsert={startAdd}
 						/>
@@ -481,7 +500,7 @@ function Builder({ held, workspace, thing }: EditorProps) {
 					</div>
 				</div>
 				{panelVisible && !overlay && !narrow && (
-					<aside className={s.rail}>
+					<aside className={s.rail} data-wide={panel.kind === "history"}>
 						{panel.kind !== "history" && (
 							<div className={s.panelTitle}>
 								<h2>{title}</h2>

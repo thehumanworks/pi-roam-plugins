@@ -1,5 +1,11 @@
 # Workflows
 
+## [0.2.0]
+
+Watch an agent step work. Its status stays a plain **Running** until you choose **Watch live**, which opens the step's
+Pi session with its prompt, thinking, tool calls and messages as they arrive. **View session** opens it after the run.
+Runs from earlier versions have no session link. Saved workflows and run history need no changes.
+
 ## [0.1.1]
 
 Connected text can supply an agent's prompt. Leave Instructions blank to use the current run's value.

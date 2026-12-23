@@ -13,10 +13,12 @@ import {
 	oneOf,
 	opt,
 	participant,
+	SessionId,
 	type Static,
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { workflowsPlugin } from "./plugin.ts";
 import { Bindings, Graph, MAX_NODES, MAX_RESULT, MAX_TEXT, Mode, NodeId } from "./schema.ts";
@@ -61,6 +63,12 @@ export const Run = obj({
 	error: opt(str({ max: 500 })),
 });
 export type Run = Static<typeof Run>;
+/** Where Pi Durable keeps an agent step's conversation. Reading it needs access to that session. */
+const AGENT_SESSION = { session: SessionId, conversation: ConversationKey };
+export const AgentSession = obj(AGENT_SESSION);
+export type AgentSession = Static<typeof AgentSession>;
+export const StepSession = obj({ run: RunId, step: NodeId, ...AGENT_SESSION });
+export type StepSession = Static<typeof StepSession>;
 export const HISTORY_LIMIT = 12;
 export const History = arr(Run, { max: HISTORY_LIMIT });
 export const WorkflowSummary = defineSummary({
@@ -82,7 +90,7 @@ export const Started = obj({ run: RunId });
 export const Switch = obj({ revision: Revision, enabled: bool() });
 export const Activated = obj({ token: nullable(str()), generation: Generation });
 
-export const WorkflowKind = workflowsPlugin.thing("workflow", {
+const WorkflowKindV1 = workflowsPlugin.thing("workflow", {
 	version: 1,
 	make: { atLeast: editor },
 	input: Make,
@@ -103,6 +111,12 @@ export const WorkflowKind = workflowsPlugin.thing("workflow", {
 	},
 	summary: WorkflowSummary,
 });
+/** Version 2 adds the caller's agent sessions, for the runs in their history. */
+export const WorkflowKind = WorkflowKindV1.evolve((e) =>
+	e
+		.addState("sessions", arr(StepSession, { max: HISTORY_LIMIT * MAX_NODES }))
+		.changeTick("read", { gives: ["saved", "history", "result", "sessions"] }),
+);
 export type WorkflowId = IdOf<typeof WorkflowKind>;
 export const WorkflowId = str<WorkflowId>();
 export const WorkflowView = workflowsPlugin.view("editor");

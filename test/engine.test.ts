@@ -34,6 +34,7 @@ async function runGraph(
 		steps,
 		bindings,
 		event,
+		link: async () => {},
 		async update(event) {
 			const next = transition(run, event, epochOf(clock++));
 			assert.notEqual(next, run, `${event.kind} was not accepted by the run reducer`);

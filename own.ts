@@ -1,5 +1,6 @@
 // Private wire contract: only the server can ask the worker to run a workflow step.
-import { lit, method, obj, oneOf, Session, SessionId, str, union } from "@earendil-works/pi-roam/v1";
+import { lit, method, nullable, obj, oneOf, Session, SessionId, str, union } from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { workflowsPlugin } from "./plugin.ts";
 import { Invocation, MAX_RESULT } from "./schema.ts";
 
@@ -40,10 +41,17 @@ const AgentReply = union([
 	}),
 ]);
 
+const Attempt = str({ min: 1, max: 64 });
+
+/** `run` answers once, at the end. `opened` answers as soon as the same attempt's Durable conversation is
+ * committed, so a page can follow it from there, or null if the attempt ends without one. */
 export const WorkflowAgent = workflowsPlugin.remote("agent", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
-	methods: { run: method(Invocation, AgentReply) },
+	methods: {
+		run: method(obj({ attempt: Attempt, input: Invocation }), AgentReply),
+		opened: method(obj({ attempt: Attempt }), nullable(ConversationKey)),
+	},
 });
