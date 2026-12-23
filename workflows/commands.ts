@@ -26,6 +26,10 @@ export function stepsOf(graph: Graph): Step[] {
 	return ids?.flatMap((id) => byId.get(id) ?? []) ?? graph.nodes;
 }
 export type AddKind = "input" | "agent" | "output";
+export function addKinds(from?: Step): readonly AddKind[] {
+	if (from?.kind === "output" || (from?.kind === "input" && from.type === "image")) return ["agent"];
+	return ["input", "agent", "output"];
+}
 export function newStep(graph: Graph, kind: AddKind): Step {
 	let id: string = kind;
 	for (let i = 2; graph.nodes.some((n) => n.id === id); i++) id = kind + i;
@@ -52,14 +56,22 @@ export function changeStep(graph: Graph, step: Step): Graph {
 /** Insert into a simple path; never silently rewire an existing branch or join. */
 export function insert(graph: Graph, step: Step, after?: string): Graph {
 	const steps = stepsOf(graph);
+	let result: Graph = { ...graph, nodes: [...graph.nodes, step] };
+	const anchor = steps.find((n) => n.id === after);
+	// A stale or incompatible selection must never fall back to a different branch.
+	if (after !== undefined && (!anchor || step.kind === "trigger" || !addKinds(anchor).includes(step.kind)))
+		return result;
+	// The toolbar can target a terminal output. Insert the agent before it, even on a branch.
+	if (anchor?.kind === "output") {
+		const incoming = graph.edges.find((e) => e.to === anchor.id);
+		if (incoming) result = connect(unlink(result, incoming), { from: incoming.from, to: step.id });
+		return connect(result, { from: step.id, to: anchor.id });
+	}
 	const compatible = steps.filter((n) => allowed(n, step));
 	const source =
 		step.kind === "input"
 			? trigger(graph)
-			: (compatible.find((n) => n.id === after) ??
-				compatible.filter((n) => !graph.edges.some((e) => e.from === n.id)).at(-1) ??
-				compatible.at(-1));
-	let result: Graph = { ...graph, nodes: [...graph.nodes, step] };
+			: (anchor ?? compatible.filter((n) => !graph.edges.some((e) => e.from === n.id)).at(-1) ?? compatible.at(-1));
 	if (!source) return result;
 	const agents = step.kind === "input" ? steps.filter((node) => node.kind === "agent") : [];
 	const selected = agents.find((agent) => agent.id === after);

@@ -25,7 +25,16 @@ export { messages } from "./messages.ts";
 export * from "./schema.ts";
 
 export const Revision = int({ min: 1 });
-export const Saved = obj({ revision: Revision, graph: Graph, updatedAt: EpochMs, enabled: bool(), nextAt: EpochMs });
+// Public identifier of the current webhook activation, independent of its bearer and digest.
+const Generation = opt(str());
+export const Saved = obj({
+	revision: Revision,
+	graph: Graph,
+	updatedAt: EpochMs,
+	enabled: bool(),
+	nextAt: EpochMs,
+	generation: Generation,
+});
 export type Saved = Static<typeof Saved>;
 export const RunId = str({ min: 1, max: 64 });
 export const Phase = oneOf("running", "succeeded", "failed", "cancelled", "interrupted");
@@ -71,7 +80,7 @@ export const Launch = obj(LaunchFields);
 export type Launch = Static<typeof Launch>;
 export const Started = obj({ run: RunId });
 export const Switch = obj({ revision: Revision, enabled: bool() });
-export const Activated = obj({ token: nullable(str()) });
+export const Activated = obj({ token: nullable(str()), generation: Generation });
 
 export const WorkflowKind = workflowsPlugin.thing("workflow", {
 	version: 1,

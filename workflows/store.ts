@@ -25,6 +25,7 @@ import {
 	type PiRoamPrincipal,
 	queries,
 	query,
+	SessionId,
 	Source,
 	type Static,
 	str,
@@ -48,8 +49,15 @@ const Due = obj({ kind: lit("schedule") });
 const Request = union([Manual, Hook, Due]);
 export type Request = Static<typeof Request>;
 const Slot = obj({ workflow: WorkflowId, nextAt: EpochMs });
-const Actor = nullable(obj({ by: Source, workspace: WorkspaceId }));
-export const Claim = obj({ workflow: WorkflowId, workspace: WorkspaceId, by: Source, graph: Graph, report: Run });
+const Actor = nullable(obj({ by: Source, workspace: WorkspaceId, session: opt(SessionId) }));
+export const Claim = obj({
+	workflow: WorkflowId,
+	workspace: WorkspaceId,
+	by: Source,
+	session: opt(SessionId),
+	graph: Graph,
+	report: Run,
+});
 export type Claim = Static<typeof Claim>;
 const Receipt = union([
 	obj({ kind: lit("accepted"), claim: Claim }),
@@ -60,23 +68,28 @@ type Receipt = Static<typeof Receipt>;
 const Public = obj({ workflow: WorkflowId, saved: Saved });
 const Key = obj({ workflow: WorkflowId });
 const StoredRun = obj({ run: RunId, report: Run });
-const StoredApproval = nullable(obj({ by: Source, workspace: WorkspaceId, digest: str() }));
+const StoredApproval = nullable(
+	obj({ by: Source, workspace: WorkspaceId, session: opt(SessionId), digest: str(), generation: opt(str()) }),
+);
+const HookKey = obj({ workflow: WorkflowId, digest: str() });
 
 export const WorkflowStore = workflowsPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
-		definitions: queries(Public, { one: Key, due: obj({ now: EpochMs }) }),
+		definitions: queries(Public, { one: Key, all: obj({}), due: obj({ now: EpochMs }) }),
 		runs: queries(StoredRun, { own: obj({ workflow: WorkflowId, owner: CallerKey }) }),
 		earliest: EpochMs,
 		create: method(obj({ workflow: WorkflowId, graph: Graph })),
 		save: method(obj({ workflow: WorkflowId, version: Save }), Revision),
-		automate: method(obj({ workflow: WorkflowId, settings: Switch, by: Source, workspace: WorkspaceId }), Activated),
-		hookOwner: method(
-			obj({ workflow: WorkflowId, digest: str() }),
-			nullable(obj({ by: Source, workspace: WorkspaceId })),
+		automate: method(
+			obj({ workflow: WorkflowId, settings: Switch, by: Source, workspace: WorkspaceId, session: opt(SessionId) }),
+			Activated,
 		),
-		begin: method(obj({ workflow: WorkflowId, request: Request, now: EpochMs }), Receipt),
+		approval: method(Key, Actor),
+		hookOwner: method(HookKey, Actor),
+		suspendHook: method(HookKey, bool()),
+		begin: method(obj({ workflow: WorkflowId, request: Request, now: EpochMs, lookupOnly: opt(bool()) }), Receipt),
 		update: method(obj({ workflow: WorkflowId, run: RunId, change: Change, owner: opt(CallerKey) }), bool()),
 		interrupt: method(obj({})),
 		scheduleOwner: method(Slot, Actor),
@@ -154,10 +167,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				{
 					map: ({ workflow, revision, graph, updatedAt, approval, nextAt }) => ({
 						workflow,
-						saved: { revision, graph, updatedAt, enabled: approval !== null, nextAt },
+						saved: {
+							revision,
+							graph,
+							updatedAt,
+							enabled: approval !== null,
+							nextAt,
+							...(approval?.generation ? { generation: approval.generation } : {}),
+						},
 					}),
 				},
 				{
+					all: (_args: Record<never, never>) => query(Definitions).orderBy((c) => c.workflow),
 					one: ({ workflow }: { workflow: WorkflowId }) =>
 						query(Definitions).where((c) => eq(c.workflow, workflow)),
 					due: ({ now }: { now: EpochMs }) =>
@@ -204,7 +225,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					);
 					return revision;
 				}, ctx),
-			automate: ({ workflow, settings, by, workspace }, ctx) =>
+			approval: ({ workflow }, ctx) =>
+				self.tx(async (tx) => {
+					const approval = (await get(tx, workflow)).approval;
+					if (!approval) return null;
+					const { by, workspace, session } = approval;
+					return { by, workspace, ...(session ? { session } : {}) };
+				}, ctx),
+			automate: ({ workflow, settings, by, workspace, session }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await get(tx, workflow);
 					checkRevision(row.revision, settings.revision);
@@ -213,8 +241,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					if (settings.enabled) {
 						const issue = automationIssue(row.graph);
 						if (issue) refuse(issue);
+						if (row.graph.nodes.some((n) => n.kind === "agent") && !session)
+							refuse("Approve an execution session for automatic agent runs.");
 					}
 					const issued = settings.enabled && start?.mode === "webhook" ? newToken() : null;
+					const activation = issued ? { generation: uuidv7() } : {};
 					const now = epochNow();
 					const nextAt =
 						settings.enabled && start?.mode === "schedule"
@@ -224,12 +255,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 						definitions,
 						{ workflow },
 						{
-							approval: settings.enabled ? { by, workspace, digest: issued?.digest ?? "" } : null,
+							approval: settings.enabled
+								? {
+										by,
+										workspace,
+										...(session ? { session } : {}),
+										digest: issued?.digest ?? "",
+										...activation,
+									}
+								: null,
 							nextAt,
 							updatedAt: now,
 						},
 					);
-					return { token: issued?.token ?? null };
+					return { token: issued?.token ?? null, ...activation };
 				}, ctx),
 			result: ({ workflow, run, owner }, ctx) =>
 				self.tx(async (tx) => {
@@ -240,8 +279,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				self.tx(async (tx) => {
 					const row = await tx.get(definitions, { workflow });
 					if (!row?.approval || row.nextAt !== nextAt || nextAt === NO_TIME) return null;
-					const { by, workspace } = row.approval;
-					return { by, workspace };
+					const { by, workspace, session } = row.approval;
+					return { by, workspace, ...(session ? { session } : {}) };
 				}, ctx),
 			suspend: ({ workflow, nextAt }, ctx) =>
 				self.tx(async (tx) => {
@@ -255,24 +294,36 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				self.tx(async (tx) => {
 					const row = await tx.get(definitions, { workflow });
 					if (!row?.approval || !matches(row.approval.digest, digest)) return null;
-					const { by, workspace } = row.approval;
-					return { by, workspace };
+					const { by, workspace, session } = row.approval;
+					return { by, workspace, ...(session ? { session } : {}) };
 				}, ctx),
-			begin: ({ workflow, request, now }, ctx) =>
+			suspendHook: ({ workflow, digest }, ctx) =>
+				self.tx(async (tx) => {
+					// Rotation can replace the approval while the runner is checking Manage.
+					const row = await tx.get(definitions, { workflow });
+					if (!row?.approval || !matches(row.approval.digest, digest)) return false;
+					tx.update(definitions, { workflow }, { approval: null, updatedAt: epochNow() });
+					return true;
+				}, ctx),
+			begin: ({ workflow, request, now, lookupOnly }, ctx) =>
 				self.tx(async (tx): Promise<Receipt> => {
 					const row = await tx.get(definitions, { workflow });
 					if (!row) return { kind: "missing" };
 					const { approval, revision, graph, nextAt } = row;
 					const start = trigger(graph);
 					let by: Source, workspace: WorkspaceId, key: string;
+					let session: SessionId | undefined;
 					if (request.kind === "webhook" || request.kind === "schedule") {
 						if (!approval || request.kind !== start?.mode) return { kind: "missing" };
 						by = approval.by;
 						workspace = approval.workspace;
+						session = approval.session;
+						if (!session && graph.nodes.some((n) => n.kind === "agent")) return { kind: "missing" };
 						if (request.kind === "webhook") {
 							if (!matches(approval.digest, request.digest)) return { kind: "missing" };
 							key = `hook:${revision}:${request.delivery}`;
 						} else {
+							if (lookupOnly) return { kind: "busy" };
 							if (nextAt === NO_TIME || now < nextAt) return { kind: "missing" };
 							tx.update(definitions, { workflow }, { nextAt: following(nextAt, now, start.everyMinutes ?? 1) });
 							key = `due:${nextAt}`;
@@ -304,7 +355,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 						if (old.active) busy = true;
 						if (++count >= KEEP) remove.push(old.run);
 					}
-					if (busy) return { kind: "busy" };
+					if (busy || lookupOnly) return { kind: "busy" };
 					let steps: ReturnType<typeof plan>;
 					try {
 						steps =
@@ -318,7 +369,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					const report = pending(steps, run, revision, request.kind, now);
 					for (const stale of remove) tx.delete(runs, { run: stale });
 					tx.put(runs, { workflow, owner, run, request: key, active: true, report });
-					return { kind: "accepted", claim: { workflow, by, workspace, graph, report } };
+					return {
+						kind: "accepted",
+						claim: { workflow, by, workspace, ...(session ? { session } : {}), graph, report },
+					};
 				}, ctx),
 			update: ({ run, workflow, owner, change }, ctx) =>
 				self.tx(async (tx) => {

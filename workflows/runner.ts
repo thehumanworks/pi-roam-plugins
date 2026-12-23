@@ -1,6 +1,7 @@
 // The server owns the attempt after admission. Closing a page cannot cancel a run;
 // an explicit stop, deletion, permission loss or server shutdown can.
 import {
+	CallerKey,
 	type Context,
 	type Ctx,
 	callerKeyOf,
@@ -15,17 +16,21 @@ import {
 	oneOf,
 	type PiRoamPrincipal,
 	reportError,
+	type SessionId,
+	Source,
 	sleep,
 	str,
 	until,
+	WorkspaceId,
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
-import { callerOf, Gives, ServerRuntime, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
-import { createAgentRunner } from "./agent.server.ts";
-import { type Binding, MAX_TEXT, Started, WorkflowId, WorkflowKind } from "./contract.ts";
+import { callerOf, Gives, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { approvedSessionValid, automationSession, createAgentRunner } from "./agent.server.ts";
+import { Activated, type Binding, MAX_TEXT, Started, Switch, WorkflowId } from "./contract.ts";
 import { execute } from "./execute.ts";
-import { plan, runIssue, trigger } from "./graph.ts";
+import { WorkflowFacts } from "./facts.ts";
+import { automationIssue, plan } from "./graph.ts";
 import { workflowsPlugin } from "./plugin.ts";
 import { type Claim, Hook, Manual, type Request, refuse, WorkflowStore } from "./store.ts";
 
@@ -39,8 +44,9 @@ export const Runner = workflowsPlugin.local("runner", {
 			obj({ workflow: WorkflowId, request: Hook, text: str({ max: MAX_TEXT }) }),
 			oneOf("missing", "busy", "accepted", "duplicate", "invalid"),
 		),
+		automate: method(obj({ workflow: WorkflowId, settings: Switch, by: Source, workspace: WorkspaceId }), Activated),
 		publish: method(Key),
-		stop: method(obj({ run: str() })),
+		stop: method(obj({ workflow: WorkflowId, run: str(), owner: CallerKey })),
 		remove: method(Key),
 	},
 });
@@ -50,15 +56,19 @@ const MAX_ACTIVE = 8;
 
 type Root = Ctx<PiRoamPrincipal>;
 
-type Principal = Pick<Claim, "workflow" | "workspace" | "by">;
+type Principal = Pick<Claim, "workflow" | "workspace" | "by" | "session">;
 
 /** When a workflow moves or an actor loses access, a new approval is required. */
-async function permitted({ workflow, workspace, by }: Principal, ctx: Root) {
+async function permitted({ workflow, workspace, by, session }: Principal, ctx: Root) {
 	if (by.kind !== "person") return false;
 	const access = await ctx.get(Gives, { workspace, callerKey: callerKeyOf(callerOf(by)) });
 	try {
 		const answer = access.answers.value[workflow];
-		return answer?.depth === 0 && answer.ticks.includes("manage");
+		return (
+			answer?.depth === 0 &&
+			answer.ticks.includes("manage") &&
+			(!session || (await approvedSessionValid(workspace, session, by, ctx)))
+		);
 	} finally {
 		access.release();
 	}
@@ -73,7 +83,9 @@ async function follow(claim: Claim, revoked: AbortController, ctx: Root) {
 	const { context, cancel } = withCancel(ctx);
 	const lost = (answers: typeof access.answers.value) => {
 		const answer = answers[workflow];
-		return !answer || answer.depth !== 0 || !answer.ticks.includes(auto ? "manage" : "run");
+		// A manual/tool run may use the Run tick Pi grants through a child session.
+		// Only an unattended approval is tied to the workflow's physical home.
+		return !answer || (auto && answer.depth !== 0) || !answer.ticks.includes(auto ? "manage" : "run");
 	};
 	const abort = () => {
 		if (!context.abortSignal?.aborted) revoked.abort();
@@ -89,38 +101,17 @@ async function follow(claim: Claim, revoked: AbortController, ctx: Root) {
 export function serveRunner(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(Runner, (_params, self) => {
 		const store = self.get(WorkflowStore, {}),
-			things = self.get(Things, {});
+			facts = self.get(WorkflowFacts, {});
 		const runtime = self.registry(ServerRuntime);
 		const live = Promise.withResolvers<Root>();
+		const activating = new Set<WorkflowId>();
 		const active = new Map<string, { workflow: WorkflowId; abort: AbortController }>();
 		let claiming = 0;
 		const capacity = () => MAX_ACTIVE - active.size - claiming;
 		let wake = () => {};
 		self.on(store.earliest, () => wake());
 
-		const publish = async ({ workflow }: { workflow: WorkflowId }, ctx: Context) => {
-			const [row] = (await store.definitions.one.page({ workflow }, 1, ctx)).items;
-			if (!row || !(await things.factsOf({ rows: [workflow] }, ctx)).length) return null;
-			const { graph, updatedAt, enabled } = row.saved;
-			await setRowFacts(
-				things,
-				WorkflowKind,
-				{
-					row: workflow,
-					touchedAt: updatedAt,
-					attention: "none",
-					summary: {
-						mode: trigger(graph)?.mode ?? "manual",
-						steps: graph.nodes.length,
-						ready: !runIssue(graph),
-						updatedAt,
-						enabled,
-					},
-				},
-				ctx,
-			);
-			return null;
-		};
+		const publish = ({ workflow }: { workflow: WorkflowId }, ctx: Context) => facts.publish({ workflow }, ctx);
 
 		const dispatch = (claim: Claim, event: string, bindings: Binding[], ctx: Root) => {
 			const {
@@ -140,7 +131,7 @@ export function serveRunner(host: FacetHost<PiRoamPrincipal>) {
 						async (root) => {
 							const stop = await follow(claim, revoked, root);
 							try {
-								const ask = createAgentRunner(workspace, by, run, root);
+								const ask = createAgentRunner(workspace, by, run, root, claim.session);
 								await execute({
 									graph,
 									steps: plan(graph),
@@ -189,7 +180,13 @@ export function serveRunner(host: FacetHost<PiRoamPrincipal>) {
 		) => {
 			const ctx = await live.promise;
 			caller.abortSignal?.throwIfAborted();
-			if (capacity() <= 0) return { kind: "busy" } as const;
+			if (capacity() <= 0) {
+				// Retry receipts cost no slot. This transaction must never start new work.
+				if (request.kind === "webhook" || ("launch" in request && request.launch.requestId)) {
+					return store.begin({ workflow, request, now, lookupOnly: true }, ctx);
+				}
+				return { kind: "busy" } as const;
+			}
 			claiming++;
 			try {
 				const answer = await store.begin({ workflow, request, now }, ctx);
@@ -247,6 +244,50 @@ export function serveRunner(host: FacetHost<PiRoamPrincipal>) {
 
 		return {
 			publish,
+			automate: async ({ workflow, settings, workspace, by }, caller) => {
+				if (by.kind !== "person") return refuse("Only people may enable automatic runs.");
+				if (activating.has(workflow)) return refuse("Another person is updating automatic runs. Try again.");
+				activating.add(workflow);
+				try {
+					const [row] = (await store.definitions.one.page({ workflow }, 1, caller)).items;
+					if (!row || row.saved.revision !== settings.revision)
+						return refuse("The saved revision changed. Reload and review before approving.");
+					if (
+						settings.enabled &&
+						!(await runtime.value.host.root((root) => permitted({ workflow, workspace, by }, root), caller))
+					)
+						return refuse("Open the workflow in its own workspace as an admin to enable automatic runs.");
+					const issue = settings.enabled && automationIssue(row.saved.graph);
+					if (issue) return refuse(issue);
+					let session: SessionId | undefined;
+					if (settings.enabled && row.saved.graph.nodes.some((n) => n.kind === "agent")) {
+						const previous = await store.approval({ workflow }, caller);
+						session = await runtime.value.host.root(async (root) => {
+							if (
+								previous?.session &&
+								previous.workspace === workspace &&
+								previous.by.kind === "person" &&
+								previous.by.person === by.person &&
+								(await approvedSessionValid(workspace, previous.session, by, root))
+							)
+								return previous.session;
+							return automationSession(workspace, by, workflow, root).catch(() =>
+								refuse(
+									"Automatic agent runs need permission to create a private session here or Send in this session.",
+								),
+							);
+						}, caller);
+					}
+					const result = await store.automate(
+						{ workflow, settings, workspace, by, ...(session ? { session } : {}) },
+						caller,
+					);
+					await publish({ workflow }, caller);
+					return result;
+				} finally {
+					activating.delete(workflow);
+				}
+			},
 			start: async ({ workflow, request }, ctx) => {
 				const answer = await launch(workflow, request, request.launch.event ?? "", ctx);
 				switch (answer.kind) {
@@ -261,15 +302,25 @@ export function serveRunner(host: FacetHost<PiRoamPrincipal>) {
 				}
 			},
 			hook: async ({ workflow, request, text }, ctx) => {
-				const owner = await store.hookOwner({ workflow, digest: request.digest }, ctx);
-				if (
-					!owner ||
-					!(await runtime.value.host.root((r) => permitted({ workflow, ...owner }, r), ctx).catch(() => false))
-				)
+				const key = { workflow, digest: request.digest };
+				const owner = await store.hookOwner(key, ctx);
+				if (!owner) return "missing" as const;
+				// A failed lookup also rejects delivery, but only confirmed loss of Manage revokes approval.
+				const allowed = await runtime.value.host
+					.root((r) => permitted({ workflow, ...owner }, r), ctx)
+					.catch(() => null);
+				if (!allowed) {
+					if (allowed === false && (await store.suspendHook(key, ctx))) await publish({ workflow }, ctx);
 					return "missing" as const;
+				}
 				return (await launch(workflow, request, text, ctx)).kind;
 			},
-			stop: async ({ run }) => {
+			stop: async ({ workflow, run, owner }, caller) => {
+				const ctx = await live.promise;
+				caller.abortSignal?.throwIfAborted();
+				// Once the server accepts Stop, a dropped caller cannot strand a paid request.
+				if (!(await store.update({ workflow, run, owner, change: { kind: "cancel" } }, ctx)))
+					refuse("You have no active run with this ID.");
 				active.get(run)?.abort.abort();
 				return null;
 			},

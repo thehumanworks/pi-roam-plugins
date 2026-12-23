@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -165,14 +166,18 @@ test(
 	"real webhooks run the approved revision once, rotate bearers and stop after any save",
 	{ timeout: 15_000 },
 	async (t) => {
-		const { server, admin, asAdmin, post } = await fixture(t);
+		const { server, admin, asAdmin, post, withStore } = await fixture(t);
 		const workflow = await asAdmin.make("Deploy notices", HOOK_GRAPH);
 		assert.equal((await asAdmin.saved(workflow)).enabled, false);
 		const unknown = await post(uuidv7() as WorkflowId, newToken().token, "unknown");
 		assert.equal(unknown.status, 401);
-		const { token } = await asAdmin.activate(workflow, 1);
-		assert.ok(token);
-		assert.equal((await asAdmin.saved(workflow)).enabled, true);
+		const { token, generation } = await asAdmin.activate(workflow, 1);
+		assert.ok(token && generation);
+		const digest = createHash("sha256").update(token).digest("hex");
+		const active = await asAdmin.saved(workflow);
+		assert.equal(active.enabled, true);
+		assert.equal(active.generation, generation);
+		assert.ok(!JSON.stringify(active).includes(token) && !JSON.stringify(active).includes(digest));
 		for (const invalid of [null, newToken().token, server.token(admin)]) {
 			assert.deepEqual(
 				await post(workflow, invalid, "invalid"),
@@ -197,8 +202,12 @@ test(
 		assert.deepEqual(await post(workflow, token, "deploy-1", '{"status":"not the original"}'), first);
 		assert.deepEqual(await asAdmin.history(workflow), [ran]);
 
-		const { token: rotated } = await asAdmin.activate(workflow, 1);
-		assert.ok(rotated);
+		const { token: rotated, generation: replacement } = await asAdmin.activate(workflow, 1);
+		assert.ok(rotated && replacement);
+		assert.notEqual(replacement, generation);
+		// Model the end of a permission check that started under the previous approval.
+		assert.equal(await withStore((store, ctx) => store.suspendHook({ workflow, digest }, ctx)), false);
+		assert.equal((await asAdmin.saved(workflow)).generation, replacement);
 		assert.notEqual(rotated, token);
 		assert.deepEqual(await post(workflow, token, "deploy-2"), unknown);
 		assert.deepEqual(await post(workflow, rotated, "deploy-2", '{"status":"rotated"}'), first);
@@ -230,8 +239,15 @@ test("automatic runs belong to the approving person, who must retain Manage", { 
 
 	await asAdmin.grant(workflow, delegate, "editor");
 	assert.equal(await editor.canManage(workflow), false);
+	assert.equal((await post(workflow, newToken().token, "unrelated")).status, 401);
+	assert.equal((await asAdmin.saved(workflow)).enabled, true, "an unknown token never changes the approval");
 	assert.equal((await post(workflow, token, "after-revoke")).status, 401);
+	const suspended = await asAdmin.saved(workflow);
+	assert.equal(suspended.enabled, false);
+	assert.equal(suspended.generation, undefined);
 	assert.equal((await post(workflow, token, "under-delegate")).status, 401, "a replay still needs current authority");
+	await asAdmin.grant(workflow, delegate, "admin");
+	assert.equal((await post(workflow, token, "after-restore")).status, 401, "restoring Manage requires fresh approval");
 	assert.deepEqual(await editor.history(workflow), [ran], "a refused delivery does not create a failed run row");
 });
 
@@ -379,6 +395,12 @@ test(
 			backwards.mock.restore();
 		}
 		const armed = await asAdmin.saved(workflow);
+		const approvedSessions = await asAdmin.childSessions();
+		assert.equal(
+			approvedSessions.length,
+			sessions.length + 1,
+			"approval provisions the private automation session once",
+		);
 		assert.equal(armed.enabled, true);
 		const due = armed.nextAt;
 		await asAdmin.grant(workflow, delegate, "editor");
@@ -396,11 +418,64 @@ test(
 		const saved = await asAdmin.saved(workflow);
 		assert.deepEqual([saved.enabled, saved.nextAt], [false, NO_TIME]);
 		assert.deepEqual(await asDelegate.history(workflow), [control], "revocation must not create even a failed run");
-		// This workflow lives in Global. Each agent invocation must first make a session; the control above proves this.
+		// Approval reserved a single session; suspension must not provision a replacement.
 		assert.deepEqual(
 			await asAdmin.childSessions(),
-			sessions,
-			"the suspended interval did not start another provider run",
+			approvedSessions,
+			"the suspended interval did not create another session",
 		);
+	},
+);
+
+test(
+	"automatic agent calls and token rotations reuse one approved private session; archiving it suspends the webhook",
+	{ timeout: 40_000 },
+	async (t) => {
+		const { admin, server, workspace, asAdmin, post } = await fixture(t, true);
+		const provider = await testModelProvider(
+			server,
+			{ workspace, by: admin, script: ["fresh", "leaked history"] },
+			context,
+		);
+		const graph = chain([
+			{ kind: "trigger", mode: "webhook", id: "start", label: "Webhook" },
+			{
+				kind: "agent",
+				id: "agent",
+				label: "Worker",
+				prompt: "Answer this event.",
+				model: { provider, model: ids.model("faux-1"), thinking: "off" },
+			},
+			RESULT,
+		]);
+		const workflow = await asAdmin.make("Automated answers", graph);
+		const before = await asAdmin.childSessions();
+		let { token } = await asAdmin.activate(workflow, 1);
+		const after = await asAdmin.childSessions();
+		assert.equal(after.length, before.length + 1);
+		const child = after.find((w) => !before.includes(w));
+		assert.ok(child);
+		for (let i = 0; i < 3; i++) {
+			assert.equal((await post(workflow, token, `event-${i}`)).status, 202);
+			const report = await asAdmin.settled(workflow, i + 1);
+			assert.equal(report.state, "succeeded", JSON.stringify(report));
+			assert.equal(result(report), "fresh", "each request uses a new conversation even when the session is reused");
+			if (i === 1) ({ token } = await asAdmin.activate(workflow, 1));
+		}
+		assert.deepEqual(await asAdmin.childSessions(), after);
+		const client = await server.client(admin, context);
+		const archive = (archived: boolean) =>
+			client.root(async (ctx) => {
+				const holder = withTicks(await ctx.get(Workspace, { workspace }), "move");
+				assert.ok(holder);
+				await holder.archiveWorkspace({ workspace: child, archived }, ctx);
+			}, context);
+		await archive(true);
+		assert.equal((await post(workflow, token, "after-archive")).status, 401);
+		assert.equal((await asAdmin.saved(workflow)).enabled, false);
+		await archive(false);
+		assert.equal((await post(workflow, token, "after-restore")).status, 401);
+		assert.deepEqual(await asAdmin.childSessions(), after);
+		assert.equal((await asAdmin.history(workflow)).length, 3);
 	},
 );
