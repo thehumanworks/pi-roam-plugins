@@ -1,6 +1,6 @@
 # Workflows
 
-In **Plugins → Add plugin**, enter `git:github.com/thehumanworks/pi-roam-plugins@workflows-v0.3.0`.
+In **Plugins → Add plugin**, enter `git:github.com/thehumanworks/pi-roam-plugins@workflows-v0.3.1`.
 This tag contains Workflows alone. Alternatively, unpack the ready-to-use folder from the GitHub release and add its full path.
 
 **Upgrading from 0.2 or earlier:** Review and re-enable schedules and webhooks that run agents. Their previous
