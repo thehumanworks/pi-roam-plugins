@@ -2,7 +2,18 @@
 	"name": "@nothumanwork/pi-roam-keep-awake",
 	"version": "0.1.0",
 	"type": "module",
-	"description": "Pi Roam plugin: keep this Pi's computer awake while Pi is running",
+	"description": "A switch that stops this Pi's computer from going to sleep on its own while Pi is running.",
+	"keywords": ["pi-roam-plugin", "pi-roam", "keep-awake"],
+	"license": "UNLICENSED",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/thehumanworks/pi-roam-plugins.git",
+		"directory": "keep-awake"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"files": ["*.ts", "*.tsx", "plugin.json", "tsconfig.json", "CHANGELOG.md"],
 	"exports": {
 		"./contract": "./contract.ts"
 	},

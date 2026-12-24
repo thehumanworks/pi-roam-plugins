@@ -152,7 +152,7 @@ For transition s → s′, use G for every step and X for the next state.
 7. G(status read ⇒ no state change). G(pinned ∧ X enabled ⇒ X same pin).
    In Roam, an idle or mismatched run has no active clock even with a saved deadline.
 
-The [TLA+ specification](https://github.com/thehumanworks/pi-extensions/tree/main/pi-persistent-reasoning/spec)
+The [TLA+ specification](https://github.com/thehumanworks/pi-roam-plugins/tree/main/persistent-reasoning/spec)
 checks two finite models. `Session` covers selection changes, pins across tasks,
 request admission, recovery and waits. `Completion` covers one submission, including
 stale callbacks and terminal states. Under weak fairness for time and settlement,
