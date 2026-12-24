@@ -69,7 +69,7 @@ export function Automation({ workflow, saved, dirty, manage }: Props) {
 									? "Anyone with the new token can start runs. The old token stops working. "
 									: "Pi must be awake. "}
 								{saved.graph.nodes.some((node) => node.kind === "agent") &&
-									"Agent steps use this session, or a private session created when you enable automation. Pi keeps that session and its model usage after you disable it. Runs can incur charges."}
+									"Agent steps can use all tools available in this session or the private session created at activation, including file edits and commands. Pi keeps that session and its model usage after you disable it. Runs can incur charges."}
 							</div>
 							<div className={s.row}>
 								<button
