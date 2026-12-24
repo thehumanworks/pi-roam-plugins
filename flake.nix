@@ -135,7 +135,7 @@
             setup = command "setup" ''
               cd "$(git rev-parse --show-toplevel)"
               npm ci --ignore-scripts --no-audit --no-fund
-              (cd scheduled-tasks && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+              (cd scheduled-tasks && npm ci --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund)
             '';
             format = command "format" (inEach "format");
             check = command "check" (inEach "check");

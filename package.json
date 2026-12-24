@@ -2,7 +2,10 @@
 	"name": "pi-roam-plugins",
 	"private": true,
 	"type": "module",
-	"description": "The tools the plugins here are checked and tested with; each plugin installs its own dependencies",
+	"description": "Keep awake, Scheduled tasks and Persistent reasoning for Pi Roam",
+	"chord": {
+		"plugins": ["keep-awake", "scheduled-tasks", "persistent-reasoning"]
+	},
 	"engines": {
 		"node": ">=26.15.1"
 	},

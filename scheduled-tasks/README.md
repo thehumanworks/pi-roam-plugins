@@ -8,6 +8,12 @@ Codex's scheduled tasks:
 | Global, a project | starts a new session there, which knows only the prompt | a morning summary, a weekly audit |
 | a session | comes back to that chat, with everything it already knows | "check the deploy every 10 minutes until it's done" |
 
+## Install
+
+```sh
+pi-roam plugin install npm:@nothumanwork/pi-roam-scheduled-tasks
+```
+
 ## Use
 
 - **Ask an agent:** "every weekday at 9, tell me what changed overnight", "check on this again in 20 minutes". In its

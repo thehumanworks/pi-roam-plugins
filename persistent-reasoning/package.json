@@ -2,9 +2,12 @@
   "name": "@nothumanwork/pi-persistent-reasoning",
   "version": "0.3.0",
   "type": "module",
-  "description": "Codex-style persistent reasoning with ChatGPT sign-in in Pi Roam and CLI, plus native and local CLI modes",
+  "description": "Give GPT-6.3 Astra a per-turn deadline and local clock with Sign in with ChatGPT. Off by default.",
+  "license": "UNLICENSED",
   "keywords": [
     "pi-package",
+    "pi-roam-plugin",
+    "pi-roam",
     "openai",
     "persistent-reasoning"
   ],
@@ -16,8 +19,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thehumanworks/pi-extensions.git",
-    "directory": "pi-persistent-reasoning"
+    "url": "git+https://github.com/thehumanworks/pi-roam-plugins.git",
+    "directory": "persistent-reasoning"
   },
   "files": [
     "index.ts",
