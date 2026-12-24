@@ -9,6 +9,7 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
+	evolveTable,
 	type FacetHost,
 	gt,
 	int,
@@ -86,10 +87,8 @@ const StoredApproval = nullable(
 	obj({ by: Source, workspace: WorkspaceId, session: opt(SessionId), digest: str(), generation: opt(str()) }),
 );
 // Only agent automations have an execution session. Their old approval covered prompts, not tools.
-export function migrateApproval(old: unknown): Static<typeof StoredApproval> {
-	if (typeof old !== "object" || old === null || "session" in old) return null;
-	// Chord validates the migrated cell against StoredApproval before returning it.
-	return old as Static<typeof StoredApproval>;
+export function approvalPatch(row: { approval: { session?: string } | null }) {
+	return row.approval?.session ? { approval: null, nextAt: NO_TIME } : {};
 }
 const HookKey = obj({ workflow: WorkflowId, digest: str() });
 
@@ -122,19 +121,20 @@ export const WorkflowStore = workflowsPlugin.local("store", {
 	},
 });
 
-const Definitions = workflowsPlugin.table("definitions", {
+const DefinitionsV1 = workflowsPlugin.table("definitions", {
 	version: 1,
 	columns: {
 		workflow: WorkflowId,
 		revision: int(),
 		graph: json(Graph, { version: 1 }),
 		updatedAt: EpochMs,
-		approval: json(StoredApproval, { version: 2, migrate: migrateApproval }),
+		approval: json(StoredApproval, { version: 1 }),
 		nextAt: EpochMs,
 	},
 	key: ["workflow"],
 	indexes: { due: ["nextAt", "workflow"] },
 });
+const Definitions = evolveTable(DefinitionsV1, (table) => table.rows(approvalPatch));
 const Runs = workflowsPlugin.table("runs", {
 	version: 1,
 	columns: {
@@ -327,12 +327,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 			scheduleOwner: ({ workflow, nextAt }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(definitions, { workflow });
-					if (!row || row.nextAt !== nextAt || nextAt === NO_TIME) return null;
-					if (!row.approval) {
-						// A migrated schedule still has its old indexed deadline. Retire it on first wake.
-						tx.update(definitions, { workflow }, { nextAt: NO_TIME });
-						return null;
-					}
+					if (!row?.approval || row.nextAt !== nextAt || nextAt === NO_TIME) return null;
 					const { by, workspace, session } = row.approval;
 					return { by, workspace, ...(session ? { session } : {}) };
 				}, ctx),

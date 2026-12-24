@@ -1,5 +1,9 @@
 # Workflows
 
+## [0.3.1]
+
+Upgrades from 0.2.0 preserve the original workflow table and migrate agent approvals separately. Skip the withdrawn 0.3.0 build.
+
 ## [0.3.0]
 
 Agent steps inherit their execution session’s tools, working directory and permissions. They can use tool results

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
+	NO_TIME,
 	PI_WORKSPACE,
 	SelectionList,
 	type Static,
@@ -16,7 +17,7 @@ import { owner, Place, TEST_PLACES, testServer, within } from "@earendil-works/p
 import { EveryWorkflow, WorkflowKind, type WorkflowSummary } from "../contract.ts";
 import { chain, example } from "../examples.ts";
 import { Runner } from "../runner.ts";
-import { migrateApproval, WorkflowStore } from "../store.ts";
+import { approvalPatch, WorkflowStore } from "../store.ts";
 
 const plugins = [fileURLToPath(new URL("../", import.meta.url)), TEST_PLACES];
 const graph = chain([
@@ -131,10 +132,7 @@ test("startup repairs a committed definition whose publication was lost", async 
 });
 
 test("tool-free automation approvals do not authorize agent tools on upgrade", () => {
-	for (const digest of ["", "webhook"]) {
-		const approval = { by: { kind: "person", person: "owner" }, workspace: "project", digest };
-		assert.equal(migrateApproval({ ...approval, session: "execution" }), null);
-		assert.deepEqual(migrateApproval(approval), approval);
-	}
-	assert.equal(migrateApproval(null), null);
+	assert.deepEqual(approvalPatch({ approval: { session: "execution" } }), { approval: null, nextAt: NO_TIME });
+	assert.deepEqual(approvalPatch({ approval: {} }), {});
+	assert.deepEqual(approvalPatch({ approval: null }), {});
 });
