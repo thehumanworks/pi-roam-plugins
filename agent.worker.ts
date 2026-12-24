@@ -14,7 +14,12 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, conversationKey, type ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import {
+	type ConversationKey,
+	conversationId,
+	conversationKey,
+	type ModelChoice,
+} from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	type Conversation,
@@ -143,7 +148,7 @@ export function serveAgent(host: FacetHost<PiRoamPrincipal>): void {
 							});
 							await open.ready(prep);
 						}
-						const text = await isolatedStep(open, model, input, images, attempt.opened.resolve, prep, ctx);
+						const text = await runStep(open, now.main, model, input, images, attempt.opened.resolve, prep, ctx);
 						return { kind: "answered" as const, text };
 					} catch (error) {
 						return {
@@ -174,8 +179,7 @@ function sameModel(left: ModelChoice | null | undefined, right: ModelChoice): bo
 }
 
 // Pi's provider worker only loads chat models named in SessionSettings. Give it an empty
-// model registration, not the workflow's conversation: named subagents inherit session
-// extensions, so they must never receive the workflow's instructions, text, or images.
+// registration only. This placeholder never receives input or executes a step.
 async function warmModel(
 	open: OpenHarness,
 	model: ModelChoice,
@@ -241,8 +245,9 @@ async function checkModel(
 	}
 }
 
-async function isolatedStep(
+async function runStep(
 	open: OpenHarness,
+	main: ConversationKey,
 	model: ModelChoice,
 	input: Invocation,
 	images: readonly ImageContent[],
@@ -254,23 +259,16 @@ async function isolatedStep(
 	const { owner, id } = await durable.commit(async (tx) => {
 		const owner = await tx.createTask(StepOwner, null, {
 			ownership: { kind: "conversation" },
-			conversationId: ROOT_CONVERSATION_ID,
+			conversationId: conversationId(main),
 			background: true,
 			abandonOnRestart: true,
 		});
 		const { id } = await tx.createConversation({ ownership: { kind: "task", taskId: owner } });
-		// A child inherits its owner's agent, not its history. Replace the agent's choices
-		// in the creating commit, before submitting any input. No session hooks or tools.
+		// Durable inherits the current main agent's tools, extensions, location and turn policy, not its history.
 		await configure(tx, id, {
-			extensions: [],
-			tools: [],
-			modelTools: [],
 			model: { provider: model.provider, modelId: model.model },
 			thinkingLevel: model.thinking,
-			instructions: input.node.system ?? null,
-			cwd: null,
-			compaction: { enabled: false },
-			maxTurns: 1,
+			...(input.node.system ? { instructions: input.node.system } : {}),
 		});
 		return { owner, id };
 	}, prep);
@@ -294,14 +292,7 @@ async function verifyAgent(
 	ctx: Context,
 ): Promise<void> {
 	const agent = await conversation.agent(ctx);
-	if (
-		open.closing ||
-		open.objects?.agent.main.value === conversationKey(conversation.id) ||
-		agent.extensions.length !== 0 ||
-		agent.tools.length !== 0 ||
-		agent.callable.length !== 0 ||
-		agent.deferred.length !== 0
-	) {
+	if (open.closing || open.objects?.agent.main.value === conversationKey(conversation.id)) {
 		throw new StepFailure("isolation");
 	}
 	if (

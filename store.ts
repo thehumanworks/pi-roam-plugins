@@ -85,6 +85,12 @@ const StoredRun = obj({ run: RunId, report: Run });
 const StoredApproval = nullable(
 	obj({ by: Source, workspace: WorkspaceId, session: opt(SessionId), digest: str(), generation: opt(str()) }),
 );
+// Only agent automations have an execution session. Their old approval covered prompts, not tools.
+export function migrateApproval(old: unknown): Static<typeof StoredApproval> {
+	if (typeof old !== "object" || old === null || "session" in old) return null;
+	// Chord validates the migrated cell against StoredApproval before returning it.
+	return old as Static<typeof StoredApproval>;
+}
 const HookKey = obj({ workflow: WorkflowId, digest: str() });
 
 const Owned = obj({ workflow: WorkflowId, owner: CallerKey });
@@ -123,7 +129,7 @@ const Definitions = workflowsPlugin.table("definitions", {
 		revision: int(),
 		graph: json(Graph, { version: 1 }),
 		updatedAt: EpochMs,
-		approval: json(StoredApproval, { version: 1 }),
+		approval: json(StoredApproval, { version: 2, migrate: migrateApproval }),
 		nextAt: EpochMs,
 	},
 	key: ["workflow"],
@@ -321,7 +327,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 			scheduleOwner: ({ workflow, nextAt }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(definitions, { workflow });
-					if (!row?.approval || row.nextAt !== nextAt || nextAt === NO_TIME) return null;
+					if (!row || row.nextAt !== nextAt || nextAt === NO_TIME) return null;
+					if (!row.approval) {
+						// A migrated schedule still has its old indexed deadline. Retire it on first wake.
+						tx.update(definitions, { workflow }, { nextAt: NO_TIME });
+						return null;
+					}
 					const { by, workspace, session } = row.approval;
 					return { by, workspace, ...(session ? { session } : {}) };
 				}, ctx),

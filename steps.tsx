@@ -475,7 +475,7 @@ function AgentFields({
 						(node.prompt.trim()
 							? "Pi sends your instructions before the connected text. "
 							: "Pi uses the connected text for this run as the prompt. ")}
-				Each agent starts fresh without chat history or tools.
+				Each agent starts with fresh history and the execution session’s tools and permissions.
 			</p>
 			<label className={s.field}>
 				System prompt (optional)

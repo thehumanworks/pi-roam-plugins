@@ -370,11 +370,11 @@ for (const [device, viewport] of [
 				else await at("[data-session-close]");
 				await b.wait("!document.querySelector('[data-session-stream]')");
 
-				// A tool the model asks for is part of the stream too, even when the step refuses it.
+				// A tool the model asks for is part of the stream too, including its result.
 				if (phone) await b.wait("!document.querySelector('[data-runs]')");
 				else await at("[aria-label='Close history']");
 				await launch("TRY_A_TOOL");
-				await b.wait("document.querySelector('[data-outcome=failed]')");
+				await b.wait("document.querySelector('[data-outcome=succeeded]')");
 				await at("[data-runs] [data-session-toggle=agent]");
 				await b.wait(
 					"/bash|printf|command/i.test(document.querySelector('[data-session-stream]')?.textContent ?? '')",

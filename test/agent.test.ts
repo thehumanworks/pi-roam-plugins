@@ -135,7 +135,7 @@ test("workflow agents through the real Pi server and offline provider", { timeou
 			assert.equal(lines.length, 2);
 			assert.match(lines[0] ?? "", /"role":"system".*SYSTEM_ONLY_TEST/);
 			assert.match(lines[0] ?? "", /"role":"user".*FIRST_PROMPT_FROM_FILE.*image\/png/);
-			assert.match(lines[0] ?? "", /"tools":\[\],"thinking":"low"/);
+			assert.match(lines[0] ?? "", /"thinking":"low"/);
 			assert.doesNotMatch(lines[1] ?? "", /SYSTEM_ONLY_TEST|FIRST_PROMPT_FROM_FILE/);
 		},
 	);
@@ -244,7 +244,33 @@ test("workflow agents through the real Pi server and offline provider", { timeou
 		assert.doesNotMatch(await events(), /NO_DEFAULT/);
 	});
 
-	await t.test("fails closed on missing access, direct RPC, model or image errors, and tool requests", async () => {
+	await t.test(
+		"inherits session tools and project location across model choices and continues after tool use",
+		async () => {
+			await host(async (ctx) => {
+				const ask = createAgentRunner(session, by, "tools", ctx);
+				assert.equal(await ask(input("TRY_A_TOOL")), "Tool succeeded");
+				assert.equal(
+					await ask(input("TRY_A_TOOL", { model: override, system: "Use the shell." })),
+					"Tool succeeded",
+				);
+			});
+			const requests = (await events())
+				.split("\n")
+				.filter((line) => line.includes("TRY_A_TOOL"))
+				.map((line) => JSON.parse(line));
+			assert.equal(requests.length, 4);
+			for (const request of requests) {
+				assert.ok(request.tools.some((tool: { name: string }) => tool.name === "bash"));
+			}
+			for (const request of [requests[1], requests[3]]) {
+				const result = request.messages.find((message: { role: string }) => message.role === "toolResult");
+				assert.ok(JSON.stringify(result).includes(dir));
+			}
+		},
+	);
+
+	await t.test("fails closed on missing access, direct RPC, model or image errors", async () => {
 		const viewer = await person(server, { name: "Read only", in: [session, project], role: "viewer" }, context);
 		const personSource = { kind: "person", person: viewer.person } as const;
 		await (await server.client(viewer, context)).root(async (ctx) => {
@@ -272,16 +298,12 @@ test("workflow agents through the real Pi server and offline provider", { timeou
 				ask(input("DENIED", {}, [{ mimeType: "image/png", data: PNG }])),
 				/does not accept images/,
 			);
-			await assert.rejects(ask(input("TRY_A_TOOL")), /no final text/);
 			await assert.rejects(ask(input("RETURN_LONG_TEXT")), /response is too long/);
 			await assert.rejects(
 				ask(input("FAIL_PRIVATELY")),
 				(error: Error) => !error.message.includes("FIXTURE_RAW_PROVIDER_DETAIL"),
 			);
 		});
-		const toolRequest = (await events()).split("\n").find((line) => line.includes("TRY_A_TOOL"));
-		assert.ok(toolRequest);
-		assert.match(toolRequest, /"tools":\[\]/);
 		assert.doesNotMatch(await events(), /DENIED/);
 	});
 

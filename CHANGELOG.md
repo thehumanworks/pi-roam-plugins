@@ -1,5 +1,11 @@
 # Workflows
 
+## [0.3.0]
+
+Agent steps inherit their execution session’s tools, working directory and permissions. They can use tool results
+across multiple turns while keeping separate conversation histories. Review prompts before running shared workflows.
+Re-enable existing agent schedules and webhooks to approve tool access. Update webhook senders with the new token.
+
 ## [0.2.0]
 
 Watch an agent step work. Its status stays a plain **Running** until you choose **Watch live**, which opens the step's

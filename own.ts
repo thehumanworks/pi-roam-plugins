@@ -13,7 +13,7 @@ export const agentProblems = {
 		"This model does not accept images. Choose an image-capable chat model or remove the image inputs.",
 	invalidImage: "An image is invalid. Upload a PNG, JPEG, or WebP image within the attachment size limit.",
 	isolation:
-		"Pi could not verify that the workflow agent is isolated. No prompt was sent; try again in a fresh session.",
+		"Pi could not verify that the workflow step has its own conversation. No prompt was sent; try again in a fresh session.",
 	stopped: "The workflow agent was stopped or timed out. Start a new run to try again.",
 	noAnswer: "The agent returned no final text. Ask the step for a text answer or choose another model.",
 	tooLong: "The agent response is too long. Ask the step for a shorter answer.",

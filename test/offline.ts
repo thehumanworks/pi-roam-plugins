@@ -43,7 +43,7 @@ export default defineFacet((host, self) => {
         const faux = JSON.stringify(context.messages).includes("STREAM_SLOWLY") ? slow : quick;
         faux.setResponses([async (_context, request) => {
           const serialized = JSON.stringify(context.messages);
-          record({ kind: "request", model: model.id, account: JSON.parse(options?.env?.[SCRIPT_ENV] ?? "[]")[0], messages: context.messages, tools: context.tools ?? [], thinking: request?.reasoning });
+          record({ kind: "request", model: model.id, account: JSON.parse(options?.env?.[SCRIPT_ENV] ?? "[]")[0], messages: context.messages, tools: [...(context.tools ?? []), ...context.messages.flatMap(m => m.toolsAdded ?? [])], thinking: request?.reasoning });
           if (serialized.includes("CHECK_AFTER_CRASH")) {
             const durable = harness.value.durable;
             const first = await durable.commit(async tx => (await tx.scanTasks({ kind: GenerationTask.definition.name }, 1)).items[0], BACKGROUND_CONTEXT);
@@ -59,7 +59,10 @@ export default defineFacet((host, self) => {
             fauxText("FIRST_LINE of the poem.\\n\\n" + "Silver light crosses the water. ".repeat(12) + "\\n\\nLAST_LINE"),
           ]);
           if (serialized.includes("RETURN_LONG_TEXT")) return fauxAssistantMessage("x".repeat(32769));
-          if (serialized.includes("TRY_A_TOOL")) return fauxAssistantMessage([fauxToolCall("bash", { command: "printf forbidden" })], { stopReason: "toolUse" });
+          if (serialized.includes("TRY_A_TOOL")) {
+            if (context.messages.some(m => m.role === "toolResult")) return fauxAssistantMessage(serialized.includes("WORKFLOW_TOOL_OK") ? "Tool succeeded" : "Tool failed");
+            return fauxAssistantMessage([fauxToolCall("bash", { command: "pwd; printf WORKFLOW_%s_OK TOOL" })], { stopReason: "toolUse" });
+          }
           if (serialized.includes("FAIL_PRIVATELY")) return fauxAssistantMessage("", { stopReason: "error", errorMessage: "FIXTURE_RAW_PROVIDER_DETAIL" });
           return fauxAssistantMessage("Answered by " + model.id);
         }]);
