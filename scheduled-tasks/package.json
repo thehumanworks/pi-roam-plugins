@@ -3,7 +3,12 @@
 	"version": "0.2.0",
 	"type": "module",
 	"description": "Prompts that run on a schedule: each run starts a new session where the task lives, or returns to the chat it was made in.",
-	"keywords": ["pi-roam-plugin", "pi-roam", "scheduled-tasks", "cron"],
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"scheduled-tasks",
+		"cron"
+	],
 	"license": "UNLICENSED",
 	"repository": {
 		"type": "git",
@@ -13,7 +18,14 @@
 	"publishConfig": {
 		"access": "public"
 	},
-	"files": ["*.ts", "*.tsx", "*.module.css", "plugin.json", "tsconfig.json", "CHANGELOG.md"],
+	"files": [
+		"*.ts",
+		"*.tsx",
+		"*.module.css",
+		"plugin.json",
+		"tsconfig.json",
+		"CHANGELOG.md"
+	],
 	"exports": {
 		"./contract": "./contract.ts"
 	},

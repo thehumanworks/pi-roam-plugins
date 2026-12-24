@@ -3,7 +3,11 @@
 	"version": "0.1.0",
 	"type": "module",
 	"description": "A switch that stops this Pi's computer from going to sleep on its own while Pi is running.",
-	"keywords": ["pi-roam-plugin", "pi-roam", "keep-awake"],
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"keep-awake"
+	],
 	"license": "UNLICENSED",
 	"repository": {
 		"type": "git",
@@ -13,7 +17,13 @@
 	"publishConfig": {
 		"access": "public"
 	},
-	"files": ["*.ts", "*.tsx", "plugin.json", "tsconfig.json", "CHANGELOG.md"],
+	"files": [
+		"*.ts",
+		"*.tsx",
+		"plugin.json",
+		"tsconfig.json",
+		"CHANGELOG.md"
+	],
 	"exports": {
 		"./contract": "./contract.ts"
 	},
