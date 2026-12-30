@@ -1,6 +1,6 @@
 {
   "name": "@nothumanwork/pi-persistent-reasoning",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Give GPT-6.3 Astra a per-turn deadline and local clock with Sign in with ChatGPT. Off by default.",
   "license": "UNLICENSED",
