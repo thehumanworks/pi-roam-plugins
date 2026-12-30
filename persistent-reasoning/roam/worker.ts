@@ -7,7 +7,7 @@ import {
   againAll, againWhen, HarnessPlugins, type InterfaceHeld, type OpenHarness,
   SessionHarness, SessionSettings, thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Control, type Status } from "../own.ts";
+import { Control, signedInWithChatGPT, type Status } from "../own.ts";
 import { persistentPlugin } from "../plugin.ts";
 import { ASTRA } from "../core/astra.ts";
 import { clockTools } from "./clock.ts";
@@ -33,9 +33,7 @@ export default defineFacet(host => {
     const providers = self.writable<string[]>([]);
     let held: readonly InterfaceHeld<typeof ModelProvider>[] = [];
     const authorized = (p: InterfaceHeld<typeof ModelProvider>) =>
-      p.kind === "pi.providers.openai" && p.granted.has("use") &&
-      p.ref.info.value.providerType === "openai" && p.ref.info.value.method === "oauth" &&
-      p.ref.info.value.status === "signedIn";
+      p.kind === "pi.providers.openai" && p.granted.has("use") && signedInWithChatGPT(p.ref.info.value);
     const approved = (id: string) => {
       const choice = selection(settings.value);
       return choice?.model === ASTRA && choice.provider === id &&
@@ -98,12 +96,14 @@ export default defineFacet(host => {
           issue: enabled ? state.mode.issue : "",
         };
       }),
-      set: async ({ enabled }, ctx) => {
+      set: async ({ enabled, provider }, ctx) => {
         const open = await until(harness, h => h !== undefined, ctx);
+        // On the very first send, the worker can still be loading its provider grants.
+        if (enabled && provider !== undefined) await open?.ready(ctx);
         const here = settings.value;
         const choice = selection(here);
         if (principal?.kind !== "person" || !open || !here?.known || conversationId(here.main) !== conversation ||
-            (enabled && (!choice || !view.value.eligible))) {
+            (enabled && (!choice || !view.value.eligible || (provider !== undefined && provider !== choice.provider)))) {
           throw invalid("args", "Select GPT-6.3 Astra with Sign in with ChatGPT.");
         }
         await setMode(open.durable, conversation, enabled ? choice!.provider : "", ctx);

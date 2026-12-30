@@ -1,0 +1,19 @@
+{
+	"manifest_version": 3,
+	"name": "Share with Pi",
+	"version": "0.1.0",
+	"description": "Offer the offline Chrome Lab demo tab to Pi. You must also approve access in Pi.",
+	"minimum_chrome_version": "126",
+	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2PwGysLsqKoWE7QZnTcACilw1wck1wAE5lza34zo+tZAqVcINlZ+3sxSds3Mg/1Wo+NjN1VfNZZhBCvKUmAvWihO7Cx8Z7VRd4YgozV9jcvndMPIm1E3Nk3jrM0elKmOSyCNihcH5t6jeLP416pW34YHv/kPY6nd6QpR2EtdCYvk1gNRz2GYAJwOizILRp3VgOUq5veFRNpYT6Xu8ZVX2NXYiARl1CaydzYuS9XMfzV+xOZgkCBTZHofyeRURhqPW29Qi2lqF/MUT3Umj4ed8DJZw2flw3/BHcDRH3/jgQ7cIKn74lCU2sQtoC7Kkip9ossVwqEPq2WTsPnD93A9iwIDAQAB",
+	"permissions": ["activeTab", "scripting", "nativeMessaging"],
+	"icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
+	"action": {
+		"default_title": "Share with Pi",
+		"default_popup": "popup.html",
+		"default_icon": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png" }
+	},
+	"commands": {
+		"_execute_action": { "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "MacCtrl+Shift+Y" } }
+	},
+	"background": { "service_worker": "worker.js", "type": "module" }
+}

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "nothumanwork.chromelab",
+	"version": "0.1.0",
+	"title": "Chrome Lab",
+	"description": "Prototype: desktop Chrome on a private Linux screen inside Pi. Agent sharing is limited to the local demo.",
+	"icon": "public",
+	"requires": ["pi.harness", "pi.transcript", "pi.sign-in"]
+}

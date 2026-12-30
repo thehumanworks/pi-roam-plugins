@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<title>Share with Pi</title>
+		<style>
+		body {
+			margin: 0;
+			padding: 18px;
+			width: 282px;
+			color: #211f36;
+			background: #fff;
+			font:
+				14px / 1.5 system-ui,
+				sans-serif;
+		}
+		h1 {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			margin: 0;
+			font-size: 18px;
+		}
+		#origin {
+			margin: 14px 0 10px;
+			padding: 7px 10px;
+			border-radius: 7px;
+			background: #f3f2fc;
+			font: 14px / 1.4 monospace;
+			overflow-wrap: anywhere;
+		}
+		p {
+			margin: 0 0 14px;
+			color: #494660;
+		}
+		button {
+			width: 100%;
+			border: 0;
+			padding: 10px;
+			color: #fff;
+			background: #4332b1;
+			border-radius: 8px;
+			font: inherit;
+			font-weight: 600;
+			cursor: pointer;
+		}
+		button.stop {
+			background: #a62c40;
+		}
+		button:disabled {
+			background: #ebeaf0;
+			color: #646174;
+			cursor: default;
+		}
+		button:enabled:hover {
+			filter: brightness(1.15);
+		}
+		</style>
+		<script type="module" src="popup.js"></script>
+	</head>
+	<body>
+		<h1>
+			<img src="icon32.png" alt="" width="28" height="28">
+			Share with Pi
+		</h1>
+		<div id="origin"></div>
+		<p role="status"></p>
+		<button type="button" disabled>Share this tab</button>
+	</body>
+</html>

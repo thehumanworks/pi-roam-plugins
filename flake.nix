@@ -1,5 +1,5 @@
 {
-  description = "Pi Roam plugins: Keep awake and Scheduled tasks";
+  description = "Pi Roam plugins: Browser, Keep awake, Persistent reasoning and Scheduled tasks";
 
   # Pi Roam needs Node 26.15.1, and nixpkgs-unstable still has 26.15.0. Move this to nixpkgs-unstable once
   # `nix eval --raw github:NixOS/nixpkgs/nixpkgs-unstable#nodejs_26.version` says 26.15.1 or newer.
@@ -10,7 +10,9 @@
     let
       inherit (nixpkgs) lib;
       plugins = [
+        "browser"
         "keep-awake"
+        "persistent-reasoning"
         "scheduled-tasks"
       ];
       eachSystem =
@@ -69,7 +71,7 @@
             pkgs.runCommand "pi-roam-${name}" { } ''
               cp -R ${source}/${name} ${name}
               chmod -R u+w ${name}
-              rm -rf ${name}/test
+              rm -rf ${name}/test ${name}/roam-test
               ${withOwnModules name}
               cp -R ${name} "$out"
             '';

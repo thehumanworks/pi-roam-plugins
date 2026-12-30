@@ -1,0 +1,14 @@
+[Unit]
+Description=Chrome Lab local test page
+
+[Service]
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET
+ExecStart=/usr/bin/python3 -I /opt/pi-lab/vm/demo.py
+StandardOutput=null
+StandardError=null
+Restart=on-failure

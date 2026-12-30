@@ -60,8 +60,18 @@ adds guidance, the unchanged deadline and current UTC time. Pi dispatches by
 function name and replays the namespace and call ID. The local clock is not a
 substitute declaration for a hosted `{type:"clock"}` tool. Never request both.
 
-Roam uses its worker's provider metadata, not credential values. The control requires
-Configure and a person; changes are idle-only. `ModeDoc` pins a provider and main
+The Coding start screen gives composer buttons a workspace but no session or conversation.
+Roam 1.10 and 1.11 expose neither the model choice nor the first send through those buttons.
+`roam/start-column.tsx` uses the `TranscriptColumn` token to wrap the start `Composer`
+with its `ModelPicker` selection. The host still creates the session and handles navigation,
+drafts and uploads. Keep the phone browser test when upgrading Roam: it exercises that
+component structure, not just a switch rendered in isolation.
+
+The start switch pins the selected provider for this draft only. `roam/start.ts` waits
+for the new session's worker to enable the mode before handing over the first message.
+A refusal returns the draft to the start screen instead of sending a normal request.
+Both screens check login metadata, never credential values. The worker verifies the
+provider and requires Configure and a person; changes are idle-only. `ModeDoc` pins a provider and main
 conversation, then uses `LiveRun.first` as the stable turn key. The visible deadline
 and clock availability come from that key matching the current `LiveDoc` run.
 A late or lost end notification cannot make the control stick in a busy state.
@@ -152,7 +162,7 @@ For transition s → s′, use G for every step and X for the next state.
 7. G(status read ⇒ no state change). G(pinned ∧ X enabled ⇒ X same pin).
    In Roam, an idle or mismatched run has no active clock even with a saved deadline.
 
-The [TLA+ specification](https://github.com/thehumanworks/pi-extensions/tree/main/pi-persistent-reasoning/spec)
+The [TLA+ specification](spec/README.md)
 checks two finite models. `Session` covers selection changes, pins across tasks,
 request admission, recovery and waits. `Completion` covers one submission, including
 stale callbacks and terminal states. Under weak fairness for time and settlement,

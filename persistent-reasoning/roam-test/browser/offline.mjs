@@ -20,7 +20,7 @@ export function offline(provider) {
     if (n === 2 && signed && first === deadline && result && JSON.stringify(result.output).includes("UTC")) {
       text = "Clock verified";
     }
-    if (n === 4 && ordinary) text = "Ordinary turn verified";
+    if ((n === 1 || n === 4) && ordinary) text = "Ordinary turn verified";
     const call = signed && (n === 1 || n === 3);
     const id = "response_" + n;
     const item = call ? {

@@ -1,0 +1,7 @@
+{
+	"name": "com.nothumanwork.chromelab",
+	"description": "Chrome Lab local demo only",
+	"path": "/opt/pi-lab/vm/native.sh",
+	"type": "stdio",
+	"allowed_origins": ["chrome-extension://ooimdopljekklhiooeolfaagkimkchhn/"]
+}

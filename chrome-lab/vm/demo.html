@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Chrome Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7fb;color:#202534;font:16px/1.55 system-ui,sans-serif}main{max-width:690px;padding:clamp(28px,6vh,76px) 28px;margin:auto}header{display:flex;align-items:center;gap:10px;color:#4c42a6;font-weight:650;font-size:14px}header span{display:block;border-radius:10px;background:#594bc5;color:white;padding:3px 10px;font:700 21px/1.34 Georgia,serif}h1{font-size:clamp(26px,4vw,37px);letter-spacing:-.04em;margin:20px 0 6px;line-height:1.23}p{margin:0;color:#51576d}section{background:white;border:1px solid #dedfea;box-shadow:0 3px 8px #27244805;border-radius:16px;margin:24px 0;padding:22px}label{display:block;font-weight:600}div{display:flex;gap:10px;margin:9px 0 14px}input,button{font:inherit;border-radius:8px;padding:8px 12px}input{flex:1;border:1px solid #b7bbcf;min-width:50px}button{background:#4a3ab0;border:none;color:white;cursor:pointer;font-weight:600}button:hover{background:#392890}strong{overflow-wrap:anywhere}nav{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:24px}a{color:#4031ad;text-decoration:underline;text-underline-offset:4px}kbd{white-space:nowrap;font:14px monospace;background:#e9ebf4;border-radius:5px;padding:2px 5px}small{display:block;color:#696e85;margin-top:20px;font-size:14px}
+</style>
+<main>
+<header><span>π</span> Chrome Lab &nbsp; / &nbsp; Local demo</header>
+<h1>Try a shared profile.</h1>
+<p>Save a sample note, then open the demo in another tab or restart the lab. Chrome keeps the note in this profile.</p>
+<section>
+<label for="note">Sample note</label>
+<div><input id="note" data-pi-demo type="text" autocomplete="off" maxlength="120" placeholder="Try: Meet at noon"><button type="button" data-pi-demo>Save note</button></div>
+<p aria-live="polite">Saved here: <strong id="saved"></strong></p>
+</section>
+<p>To try agent access, open <b>Share with Pi</b> in Chrome's extensions menu or press <kbd>Ctrl Shift Y</kbd>. Choose <b>Share this tab</b>, then approve in the Pi session.</p>
+<nav><a href="/" target="_blank" rel="noopener">Open another demo tab</a><a href="https://chromewebstore.google.com/detail/1password-%E2%80%93-password-manag/aeblfdkhhhdcdjpifhhbdiojplfjncoa" target="_blank" rel="noopener noreferrer">1Password on Chrome Web Store ↗</a></nav>
+<small>Disposable test profile. Use sample data only. Agents can use just this page.</small>
+</main>
+<script>
+const note=document.querySelector('#note');
+function paint(){document.querySelector('#saved').textContent=localStorage.getItem('note')||'No note yet'}
+document.querySelector('button').onclick=()=>{localStorage.setItem('note',note.value.slice(0,120));note.value='';paint()};
+window.addEventListener('storage',paint);paint();
+</script>
+</html>

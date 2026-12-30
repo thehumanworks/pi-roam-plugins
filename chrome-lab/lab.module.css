@@ -1,0 +1,197 @@
+.lab {
+	--line: var(--semantic-color-border-secondary);
+	--muted: var(--semantic-color-text-secondary);
+	--paper: var(--semantic-color-background-surface);
+	--fill: var(--semantic-color-background-fill-secondary);
+	--radius: var(--semantic-dimension-radius-medium);
+	container: lab / inline-size;
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-inline-size: 0;
+	min-block-size: 0;
+	block-size: 100%;
+	inline-size: 100%;
+	overflow: hidden;
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+}
+.lab :where(button, input) {
+	appearance: none;
+	border: 0;
+	color: inherit;
+	background: transparent;
+	font: inherit;
+	min-inline-size: 0;
+}
+.lab :where(button, .brand),
+.foot > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	justify-content: center;
+}
+.lab button {
+	min-block-size: 32px;
+	padding: 6px 10px;
+	cursor: pointer;
+	border-radius: var(--radius);
+	white-space: nowrap;
+}
+.lab button:hover:not(:disabled),
+.lab button[aria-pressed="true"] {
+	background: var(--fill);
+}
+.lab button.primary {
+	background: var(--semantic-color-text-primary);
+	color: var(--semantic-color-background-canvas);
+	padding-inline: 15px;
+}
+.lab button.primary:hover:not(:disabled) {
+	background: var(--semantic-color-text-primary);
+	opacity: 0.85;
+}
+.lab button:disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+.lab :where(button, input):focus-visible {
+	outline: 2px solid var(--semantic-color-focus-halo);
+	outline-offset: -2px;
+}
+.lab svg {
+	inline-size: 18px;
+	block-size: 18px;
+	flex: none;
+}
+.lab p {
+	margin: 0;
+	line-height: 1.5;
+}
+.center {
+	display: flex;
+	flex: 1;
+	overflow: auto;
+	min-block-size: 0;
+	box-sizing: border-box;
+	padding: 24px;
+}
+.intro {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 14px;
+	max-inline-size: 410px;
+	margin: auto;
+	color: var(--muted);
+}
+.intro h2 {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+	line-height: 1.2;
+	font-size: 22px;
+	letter-spacing: -0.025em;
+}
+.brand {
+	font-weight: 600;
+	white-space: nowrap;
+}
+.notice {
+	padding: 10px 12px;
+	border-radius: var(--radius);
+	background: var(--fill);
+	color: var(--semantic-color-text-primary);
+}
+.intro button {
+	margin-top: 6px;
+	min-height: 38px;
+}
+.bar,
+.foot,
+.keys {
+	display: flex;
+	gap: 4px;
+	align-items: center;
+	padding: 5px 10px;
+	flex: none;
+	background: var(--paper);
+}
+.bar {
+	border-bottom: 1px solid var(--line);
+}
+.bar .brand {
+	padding: 0 6px;
+}
+.foot,
+.keys {
+	border-top: 1px solid var(--line);
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+.foot > span {
+	color: var(--muted);
+	margin-right: auto;
+	min-height: 30px;
+}
+.keys input {
+	flex: 1;
+	background: var(--fill);
+	border-radius: var(--radius);
+	padding: 8px 10px;
+	font-size: 16px;
+}
+.gap {
+	flex: 1;
+}
+.prompt {
+	flex: 1 1 340px;
+	padding: 6px 3px;
+}
+.prompt p {
+	color: var(--muted);
+}
+.display {
+	position: relative;
+	overflow: hidden;
+	overscroll-behavior: contain;
+	min-inline-size: 0;
+	min-block-size: 0;
+	flex: 1;
+	background: var(--fill);
+}
+/* A percent-height flex child in a Pi side part can resolve to 0. Pin RFB to the actual box. */
+.display > div {
+	position: absolute;
+	inset: 0;
+}
+.display canvas {
+	outline: 0;
+	touch-action: none;
+}
+.loading {
+	padding: 12px 16px;
+	color: var(--muted);
+}
+@container lab (max-width: 510px) {
+	.bar span span {
+		display: none;
+	}
+	.lab button {
+		padding-inline: 7px;
+	}
+	.keys button {
+		padding-inline: 5px;
+	}
+	.bar,
+	.keys,
+	.foot {
+		padding-inline: 6px;
+	}
+}
+@container lab (max-width: 335px) {
+	.bar button span {
+		display: none;
+	}
+}

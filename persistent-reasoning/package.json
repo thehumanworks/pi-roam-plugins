@@ -16,8 +16,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thehumanworks/pi-extensions.git",
-    "directory": "pi-persistent-reasoning"
+    "url": "git+https://github.com/thehumanworks/pi-roam-plugins.git",
+    "directory": "persistent-reasoning"
   },
   "files": [
     "index.ts",
@@ -43,8 +43,11 @@
     ]
   },
   "scripts": {
-    "check": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts",
+    "format": "biome format --write .",
+    "check": "npm run check:roam && biome lint --diagnostic-level=error .",
+    "check:cli": "tsc --noEmit",
+    "test": "npm run test:cli && npm run test:roam && npm run test:browser",
+    "test:cli": "tsx --test test/*.test.ts",
     "test:live": "node test/live.mjs",
     "check:roam": "tsc --noEmit && pi-roam plugin check .",
     "test:browser": "node --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=55000 roam-test/browser/composer.test.mjs",

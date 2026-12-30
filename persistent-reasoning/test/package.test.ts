@@ -430,8 +430,14 @@ test("at high pressure the default route offers a checkpoint without starting a 
   assert.ok(!second.includes("Background summary is"));
 });
 
-test("Pi context management cannot insert stale window notices after a server checkpoint in either load order", () => {
-  const companion = ["-e", fileURLToPath(new URL("../../pi-context-management/index.ts", import.meta.url))];
+// The optional companion lives in a separate repository, not in the Roam plugin bundle.
+const contextManagement = process.env.PI_TEST_CONTEXT_MANAGEMENT ??
+  fileURLToPath(new URL("../../../pi-extensions/pi-context-management/index.ts", import.meta.url));
+test("Pi context management cannot insert stale window notices after a server checkpoint in either load order", {
+  skip: !process.env.PI_TEST_CONTEXT_MANAGEMENT && !existsSync(contextManagement)
+    ? "Set PI_TEST_CONTEXT_MANAGEMENT to the companion's index.ts" : false,
+}, () => {
+  const companion = ["-e", contextManagement];
   for (const first of [true, false]) {
     const { requests, stderr } = run("compact-api-key", first ? [] : companion, undefined, first ? companion : []);
     assert.doesNotMatch(stderr, /Failed to load|Extension error/i);

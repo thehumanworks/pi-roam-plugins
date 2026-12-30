@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "nothumanwork.browser",
+	"version": "0.1.0",
+	"title": "Browser",
+	"description": "Browse inside Pi with a saved Chrome profile and an encrypted login vault. Share one site with a session’s agents.",
+	"icon": "public",
+	"requires": ["pi.harness", "pi.transcript", "pi.secrets"]
+}

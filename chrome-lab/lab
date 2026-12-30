@@ -1,0 +1,44 @@
+#!/bin/bash
+# Mac only. A dedicated Lima home keeps this VM separate from existing instances.
+set -euo pipefail
+cd "$(dirname "$0")"
+export LIMA_HOME="$HOME/.pi-chrome-lab"
+vm=desktop
+guest() { limactl shell -y --workdir=/ "$vm" -- sudo -n "$@"; }
+deploy() {
+    COPYFILE_DISABLE=1 tar --no-xattrs -cf - vm extension | guest bash -c "$(cat vm/install.sh)"
+    ready
+}
+ready() {
+    for _ in {1..60}; do
+        if guest test -f /run/chrome-lab/ready; then echo 'Chrome Lab display ready.'; return; fi
+        sleep .25
+    done
+    echo 'Display failed to start. Check the guest service.' >&2
+    exit 1
+}
+case "${1:-}" in
+    setup)
+        [[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Requires Apple silicon.' >&2; exit 1; }
+        (umask 077; mkdir -p "$LIMA_HOME")
+        if [[ -f $LIMA_HOME/$vm/lima.yaml ]]; then
+            limactl start -y "$vm"
+        else
+            limactl start -y --name="$vm" --timeout=12m vm/debian.yaml
+        fi
+        guest bash -s <vm/packages.sh
+        deploy ;;
+    deploy) deploy ;;
+    start)
+        [[ -f $LIMA_HOME/$vm/lima.yaml ]] || { echo 'No Chrome Lab VM. Run ./lab setup first.' >&2; exit 1; }
+        limactl start -y "$vm"
+        ready ;;
+    status) limactl list ;;
+    restart) guest systemctl restart chrome-lab.service; ready ;;
+    stop) limactl stop "$vm" ;;
+    delete)
+        [[ ${2:-} == --erase-profile ]] || { echo 'This erases the VM, including its Chrome profile. Run ./lab stop, then ./lab delete --erase-profile to confirm.' >&2; exit 1; }
+        limactl delete "$vm" ;;
+    *) echo 'Usage: ./lab setup|start|status|deploy|restart|stop|delete
+Sample data only. Stop preserves the profile; delete erases it. Deploy and restart close Chrome tabs.' >&2; exit 1 ;;
+esac

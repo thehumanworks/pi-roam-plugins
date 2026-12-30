@@ -1,0 +1,26 @@
+[Unit]
+Description=Chrome Lab private desktop
+After=network-online.target chrome-demo.service
+Wants=network-online.target
+Requires=chrome-demo.service
+StartLimitIntervalSec=30
+StartLimitBurst=4
+
+[Service]
+User=viewer
+Group=viewer
+Environment=HOME=/home/viewer
+RuntimeDirectory=chrome-lab
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStartPre=+/usr/sbin/nft -f /opt/pi-lab/vm/egress.nft
+ExecStart=/opt/pi-lab/vm/desktop.sh
+KillMode=mixed
+TimeoutStopSec=18s
+Restart=always
+RestartSec=1s
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

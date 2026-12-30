@@ -1,6 +1,6 @@
 # Persistent reasoning protocol checks
 
-From `pi-persistent-reasoning/`, run either command:
+From `persistent-reasoning/`, run either command:
 
 ```sh
 nix flake check --no-update-lock-file -L
@@ -45,10 +45,10 @@ The proof derivation takes only the listed models, scripts and TypeScript source
 
 The models assume a nondecreasing clock, correct host events and eligibility metadata, a stable turn identity on resume, and faithful storage of checkpoints. A candidate is the host's classification, not proof of a login, provider identity or billing method. The models do not verify network behavior, clock accuracy, model judgment, arbitrary JavaScript interleavings or the contents of evidence. Runtime equalities sample the code. They cannot establish that every host hook calls it correctly.
 
-For the separate offline CLI matrix, install workspace dependencies and run the packaged extension against both versions:
+For the separate offline CLI matrix, install the repository’s development dependencies and run the packaged extension against both versions:
 
 ```sh
-nix develop -c bash -c 'cd .. && npm ci --ignore-scripts'
+(cd .. && nix run .#setup)
 nix develop -c bash test/matrix.sh
 ```
 

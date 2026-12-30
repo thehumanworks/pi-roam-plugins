@@ -1,0 +1,446 @@
+.browser {
+	--line: var(--semantic-color-border-secondary);
+	--muted: var(--semantic-color-text-secondary);
+	--surface: var(--semantic-color-background-surface);
+	--fill: var(--semantic-color-background-fill-secondary);
+	--radius: var(--semantic-dimension-radius-medium);
+	container: browser / inline-size;
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-inline-size: 0;
+	min-block-size: 0;
+	block-size: 100%;
+	inline-size: 100%;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	background: var(--semantic-color-background-canvas);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.browser :where(button:not([data-hierarchy]), input, select) {
+	appearance: none;
+	color: inherit;
+	background: transparent;
+	border: 0;
+	font: inherit;
+	min-inline-size: 0;
+}
+.browser :where(button, select) {
+	cursor: pointer;
+}
+.browser :where(button:not(.screen, [data-hierarchy])) {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 6px;
+	min-block-size: 32px;
+	border-radius: var(--radius);
+	white-space: nowrap;
+}
+.browser :where(button:not(.screen, [data-hierarchy])):hover:not(:disabled),
+.picker:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.browser :where(button):disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+.browser :where(button, select, input):focus-visible {
+	outline: 2px solid var(--semantic-color-focus-halo);
+	outline-offset: -2px;
+}
+.browser :where(svg) {
+	flex: none;
+	inline-size: 18px;
+	block-size: 18px;
+}
+.browser p {
+	margin: 0;
+}
+.top,
+.bottom,
+.keys {
+	background: var(--surface);
+	flex: none;
+}
+.top {
+	border-block-end: 1px solid var(--line);
+}
+.bar,
+.nav,
+.tabs,
+.tab,
+.picker,
+.create,
+.address,
+.bottom,
+.share,
+.keys,
+.keys form,
+.shortcuts {
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+	gap: 4px;
+}
+.bar,
+.nav,
+.bottom,
+.keys {
+	padding: 6px 10px;
+}
+.bar,
+.bottom,
+.keys {
+	color: var(--muted);
+	font: var(--semantic-typography-ui-secondary);
+}
+.nav {
+	padding-block-start: 0;
+}
+.bar > button,
+.nav > button {
+	min-inline-size: 32px;
+}
+.picker {
+	border-radius: var(--radius);
+	padding-inline-start: 6px;
+	flex: none;
+	max-inline-size: min(38%, 176px);
+	gap: 0;
+}
+.picker select {
+	appearance: auto;
+	max-inline-size: 132px;
+	color: var(--semantic-color-text-primary);
+	min-block-size: 32px;
+	text-overflow: ellipsis;
+}
+.create {
+	flex: 1 0 88%;
+}
+.create input,
+.keys input {
+	flex: auto;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 6px;
+}
+.tabs {
+	flex: 1;
+	overflow-x: auto;
+	scrollbar-width: thin;
+}
+.tab {
+	gap: 0;
+	max-inline-size: 210px;
+	min-inline-size: 112px;
+	flex: 1 0 auto;
+	border-radius: var(--radius);
+}
+.tab[data-current] {
+	background: var(--fill);
+	color: var(--semantic-color-text-primary);
+}
+.tab button:first-child {
+	justify-content: flex-start;
+	flex: 1;
+}
+.tab span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tab svg {
+	inline-size: 15px;
+	block-size: 15px;
+}
+.address {
+	flex: 1;
+	position: relative;
+	background: var(--fill);
+	border: 1px solid transparent;
+	border-radius: 2rem;
+	padding-inline: 12px 4px;
+	gap: 8px;
+}
+.address:focus-within {
+	border-color: var(--semantic-color-focus-halo);
+	background: var(--surface);
+}
+.address input {
+	flex: 1;
+	inline-size: 0;
+	outline: 0;
+}
+.address svg {
+	color: var(--muted);
+}
+.address button {
+	border-radius: 50%;
+}
+.address [role="alert"] {
+	position: absolute;
+	inset-block-start: 100%;
+	inset-inline: 5px;
+	z-index: 2;
+	padding: 6px;
+	background: var(--surface);
+	color: var(--semantic-color-text-negative);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+.center {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	align-items: center;
+	justify-content: center;
+}
+.home {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 18px;
+	inline-size: min(500px, 100%);
+	padding: 22px;
+	margin: auto;
+	text-align: center;
+}
+.globe {
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+	display: grid;
+	place-items: center;
+	inline-size: 54px;
+	block-size: 54px;
+	border-radius: 50%;
+}
+.globe svg {
+	inline-size: 32px;
+	block-size: 32px;
+}
+.home h2 {
+	font: var(--semantic-typography-heading-app-4);
+	margin: 0;
+}
+.home p {
+	max-inline-size: 43ch;
+	line-height: 1.5;
+	color: var(--muted);
+	text-wrap: balance;
+}
+.home .address {
+	align-self: stretch;
+	min-block-size: 48px;
+	background: var(--surface);
+	border-color: var(--line);
+	padding-inline: 16px 8px;
+}
+.home .address:focus-within {
+	border-color: var(--semantic-color-focus-halo);
+}
+.home .address button {
+	min-inline-size: 32px;
+	min-block-size: 32px;
+	block-size: 32px;
+	background: var(--semantic-color-background-fill-primary);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+.home .address button svg {
+	color: inherit;
+}
+.shortcuts {
+	gap: 10px;
+	justify-content: center;
+	flex-wrap: wrap;
+}
+.bottom {
+	gap: 8px;
+	flex-wrap: wrap;
+	border-block-start: 1px solid var(--line);
+	padding-block-end: max(6px, var(--safe-area-inset-bottom, 0px));
+}
+.bottom:empty {
+	display: none;
+}
+.bottom p {
+	flex: 0 0 100%;
+	overflow-wrap: anywhere;
+}
+.hint {
+	flex: 1;
+	min-inline-size: 10em;
+}
+.share {
+	flex: auto;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.share svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+.share[data-active] {
+	color: var(--semantic-color-text-positive);
+}
+.share button:not([data-hierarchy]) {
+	font-weight: 550;
+	color: var(--semantic-color-text-primary);
+	background: var(--fill);
+	padding-inline: 10px;
+}
+.share[data-active] button {
+	color: var(--semantic-color-text-negative);
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+.share p {
+	padding-block: 6px;
+	line-height: 1.5;
+}
+.quit {
+	margin-inline-start: auto;
+}
+.stage {
+	flex: 1;
+	display: flex;
+	min-block-size: 110px;
+	min-inline-size: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	position: relative;
+	background: var(--fill);
+}
+.stage > span {
+	margin: auto;
+	color: var(--muted);
+}
+.screen {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: auto;
+	flex: none;
+	margin: auto;
+	padding: 0;
+	line-height: 0;
+	cursor: default;
+	touch-action: none;
+	overscroll-behavior: contain;
+	-webkit-touch-callout: none;
+}
+.screen canvas {
+	display: block;
+	user-select: none;
+	margin: auto;
+	max-inline-size: 100%;
+	max-block-size: 100%;
+}
+.stage[data-zoom] canvas {
+	inline-size: 150%;
+	max-inline-size: none;
+	max-block-size: none;
+}
+.keys {
+	padding-block: 2px;
+}
+.keys form {
+	flex: 1;
+}
+.nav button[aria-pressed="true"],
+.keys button[aria-pressed="true"] {
+	background: var(--fill);
+	color: var(--semantic-color-text-primary);
+}
+@container browser (max-width: 500px) {
+	.nav,
+	.bar,
+	.bottom,
+	.keys {
+		padding-inline: 4px;
+		gap: 2px;
+	}
+	.nav .address {
+		padding-inline-start: 8px;
+		gap: 0;
+	}
+	.nav .address > svg,
+	.picker > svg,
+	.share > svg {
+		display: none;
+	}
+	.home {
+		padding: 16px;
+		gap: 16px;
+	}
+	.share {
+		gap: 4px;
+	}
+	.share button:not([data-hierarchy]) {
+		padding-inline: 6px;
+	}
+	.home h2 {
+		font: var(--semantic-typography-heading-app-5);
+	}
+}
+@media (pointer: coarse) {
+	.browser :where(button:not(.screen, [data-hierarchy]), select) {
+		min-block-size: 44px;
+	}
+	.browser input {
+		font-size: 16px;
+	}
+}
+.offer {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	color: var(--semantic-color-text-primary);
+	padding: 12px;
+	background: var(--semantic-color-background-fill-secondary-information);
+	font: var(--semantic-typography-ui-secondary);
+}
+.offer bdi {
+	flex: 0 0 100%;
+	overflow: auto;
+	max-block-size: 5em;
+	overflow-wrap: anywhere;
+}
+.tip {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font: var(--semantic-typography-ui-secondary);
+}
+.vault {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	text-align: start;
+	width: min(100%, 320px);
+}
+.vault label {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font: var(--semantic-typography-ui-secondary);
+}
+.vault input {
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 10px;
+	font: inherit;
+	font-size: 16px;
+}
+.home bdi {
+	max-inline-size: 100%;
+	font-weight: 550;
+	overflow-wrap: anywhere;
+}
