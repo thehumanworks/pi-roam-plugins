@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-Four independent plugins for [Pi Roam](https://pi.dev):
+Four independent plugins for [Pi Roam](https://pi.dev/roam):
 
 | Folder | Plugin | What it does |
 | --- | --- | --- |
@@ -9,9 +9,40 @@ Four independent plugins for [Pi Roam](https://pi.dev):
 | [`persistent-reasoning`](persistent-reasoning/README.md) | Persistent reasoning | Gives GPT-6.3 Astra a local clock and a per-turn deadline with ChatGPT sign-in. Also works in Pi CLI. |
 | [`scheduled-tasks`](scheduled-tasks/README.md) | Scheduled tasks | Prompts that run by themselves, once or on a schedule |
 
-Each installs, switches off and updates on its own.
-
 ## Install
+
+### Pi CLI
+
+Install Persistent reasoning without Pi Roam (Node 22.19+):
+
+```sh
+pi install npm:@nothumanwork/pi-persistent-reasoning
+```
+
+To follow this repository instead, use `pi install git:github.com/thehumanworks/pi-roam-plugins`
+(Node 26.15.1+). Choose one source. Both load only [Persistent reasoning](persistent-reasoning/README.md#pi-cli)
+in Pi CLI. Run `/persistent status` in a new Pi session to check the installation.
+
+### Pi Roam
+
+In **Plugins → Add plugin**, enter `git:github.com/thehumanworks/pi-roam-plugins` for Keep awake,
+Scheduled tasks and Persistent reasoning. You can switch each plugin on or off separately.
+For Browser, [install from a checkout](#install-from-a-checkout). To install the Git source from a terminal, run
+
+```sh
+pi-roam plugin install git:github.com/thehumanworks/pi-roam-plugins
+```
+
+To install and update a plugin individually, use its npm source in **Add plugin** or run the corresponding command.
+Choose either the Git source or the individual packages to avoid duplicate plugins.
+
+```sh
+pi-roam plugin install npm:@nothumanwork/pi-roam-keep-awake
+pi-roam plugin install npm:@nothumanwork/pi-roam-scheduled-tasks
+pi-roam plugin install npm:@nothumanwork/pi-persistent-reasoning@^0.3.0
+```
+
+## Install from a checkout
 
 ```sh
 nix run .#setup    # once, and after a dependency changes
@@ -32,8 +63,8 @@ folders without the tests, dependencies included, for a computer without this ch
 
 ## Work on them
 
-Nix brings the tools: nothing else needs to be installed. Every version is pinned, in `flake.lock` and the
-`package-lock.json` files.
+The root Nix commands check all four plugins. For additional Persistent reasoning tests, see its
+[development instructions](persistent-reasoning/README.md#verify-a-checkout). Versions are pinned in `flake.lock` and the `package-lock.json` files.
 
 | Command | What it does |
 | --- | --- |

@@ -7,12 +7,16 @@ substantially more of your ChatGPT quota. A final answer ends the turn.
 
 ## Pi Roam
 
-Install this folder as a plugin source (**Plugins → Add plugin**) or run
+In **Plugins → Add plugin**, enter `npm:@nothumanwork/pi-persistent-reasoning@^0.3.0` or run
+`pi-roam plugin install npm:@nothumanwork/pi-persistent-reasoning@^0.3.0`.
+To use a checkout instead, run
 `pi-roam plugin install /absolute/path/to/pi-roam-plugins/persistent-reasoning`.
+
 Use Pi Roam 1.10 or newer with its OpenAI provider.
 
-1. On **What do you want to do?** or in a session, select **OpenAI → GPT-6.3 Astra**
-   with a ChatGPT subscription.
+1. In a session, select **OpenAI → GPT-6.3 Astra** with a ChatGPT subscription.
+   With the Git source or a checkout, you can also start on **What do you want to do?**
+   The npm release 0.3.0 shows the switch only in an existing session.
 2. Tap **Persistent** below the message box. When you see **Persistent · On**, send
    your message. The first turn uses the clock and shows the UTC cutoff while working.
    The setting stays on for that session. Each new session starts with the switch off.
@@ -28,13 +32,16 @@ after the worker reopens. Normal Pi recovery rules still apply to other tools an
 ## Pi CLI
 
 ```sh
-pi install /absolute/path/to/pi-roam-plugins/persistent-reasoning
+pi install npm:@nothumanwork/pi-persistent-reasoning
 pi auth check --provider openai --model gpt-6.3-astra --json --no-refresh
 # For ChatGPT, confirm authType is oauth before starting with --persistent.
 pi --persistent --model openai/gpt-6.3-astra
 ```
 
-Use one installation only. The ChatGPT route requires version 0.3.0 or newer.
+Pi Roam is not required. To use a checkout instead of npm, run
+`pi install /absolute/path/to/pi-roam-plugins/persistent-reasoning`.
+Use just one source in Pi CLI. The ChatGPT route requires version 0.3.0 or newer.
+
 To test the checkout once from the repository root, run
 `pi --no-extensions -e ./persistent-reasoning --model openai/gpt-6.3-astra --persistent`. This skips
 auto-discovery for that run, including any previously installed version.
@@ -304,7 +311,7 @@ test starts in an existing session, reloads during a wait, presses Stop and turn
 Persistent off. These check the real UI and Responses adapter, not subscription access.
 Set `PI_ROAM_SHOTS` to a directory to save the start, active and idle screens.
 
-From `persistent-reasoning/`, the [Nix environment and model checker](spec/README.md)
+From `persistent-reasoning/`, the [Nix environment and model checker](https://github.com/thehumanworks/pi-roam-plugins/tree/main/persistent-reasoning/spec)
 pin Node, both Pi versions and TLC. The first command checks the formal rules.
 The matrix tests the packed extension with isolated profiles and simulated providers.
 
@@ -339,7 +346,7 @@ The remaining three cases explicitly require a focused check to test both Luna
 recommendations and self-assessment. Each probe checks the request count, tool
 results, deadline and single final answer. The two evaluation commands use
 separate labeled examples and report outcomes and latency. See the
-[evaluation report](spec/EVALUATION.md).
+[evaluation report](https://github.com/thehumanworks/pi-roam-plugins/blob/main/persistent-reasoning/spec/EVALUATION.md).
 
 The separate `chatgpt` probe requires a dedicated `PI_CHATGPT_DIR` already signed
 in via Pi. By default it checks local persistence with Sol. To check the Codex route

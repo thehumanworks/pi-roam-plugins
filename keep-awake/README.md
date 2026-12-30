@@ -3,6 +3,12 @@
 A switch that stops this Pi's computer from going to sleep on its own while Pi is running, so agents keep working and
 scheduled tasks start on time. Off until you turn it on.
 
+## Install
+
+```sh
+pi-roam plugin install npm:@nothumanwork/pi-roam-keep-awake
+```
+
 ## Use
 
 - **Settings → This Pi → Keep awake** turns it on and off. The line under it says what it does now.
