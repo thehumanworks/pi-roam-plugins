@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-Four independent plugins for [Pi Roam](https://pi.dev/roam):
+Five independent plugins for [Pi Roam](https://pi.dev/roam).
 
 | Folder | Plugin | What it does |
 | --- | --- | --- |
@@ -8,25 +8,25 @@ Four independent plugins for [Pi Roam](https://pi.dev/roam):
 | [`keep-awake`](keep-awake/README.md) | Keep awake | A switch that stops this computer from sleeping on its own while Pi is running |
 | [`persistent-reasoning`](persistent-reasoning/README.md) | Persistent reasoning | Gives GPT-6.3 Astra a local clock and a per-turn deadline with ChatGPT sign-in. Also works in Pi CLI. |
 | [`scheduled-tasks`](scheduled-tasks/README.md) | Scheduled tasks | Prompts that run by themselves, once or on a schedule |
+| [`swarm`](swarm/README.md) | Swarm | Delegate a plan to durable workers, share findings and review answers. Also adds single-worker delegation to Pi CLI. |
 
 ## Install
 
 ### Pi CLI
 
-Install Persistent reasoning without Pi Roam (Node 22.19+):
+Install Persistent reasoning without Pi Roam (Node 22.19+).
 
 ```sh
 pi install npm:@nothumanwork/pi-persistent-reasoning
 ```
 
 To follow this repository instead, use `pi install git:github.com/thehumanworks/pi-roam-plugins`
-(Node 26.15.1+). Choose one source. Both load only [Persistent reasoning](persistent-reasoning/README.md#pi-cli)
-in Pi CLI. Run `/persistent status` in a new Pi session to check the installation.
+(Node 26.15.1+). The Git installation loads [Persistent reasoning](persistent-reasoning/README.md#pi-cli) and [Swarm](swarm/README.md) in Pi CLI. Run `/persistent status` and `/swarm limits` in a new session to check them. Choose one source per extension.
 
 ### Pi Roam
 
 In **Plugins → Add plugin**, enter `git:github.com/thehumanworks/pi-roam-plugins` for Keep awake,
-Scheduled tasks and Persistent reasoning. You can switch each plugin on or off separately.
+Scheduled tasks, Persistent reasoning and Swarm. You can switch each plugin on or off separately.
 For Browser, [install from a checkout](#install-from-a-checkout). To install the Git source from a terminal, run
 
 ```sh
@@ -55,15 +55,15 @@ Browser runs Chrome in the background on the computer running Pi. Open **Browser
 Every session starts with the same **Default** profile. Use the key beside the address to save or fill a login.
 You can share a tab with that session’s agents after signing in. No desktop window or Chrome extension is needed.
 
-To use Persistent reasoning in Pi CLI too, run `pi install "$PWD/persistent-reasoning"` from this directory.
+For Pi CLI, run `pi install "$PWD/persistent-reasoning"` or `pi install "$PWD/swarm"` from this directory.
 Use just one installation per host.
 
-`nix build .#browser`, `nix build .#keep-awake`, `nix build .#persistent-reasoning` and `nix build .#scheduled-tasks` make the same
+`nix build .#browser`, `nix build .#keep-awake`, `nix build .#persistent-reasoning`, `nix build .#scheduled-tasks` and `nix build .#swarm` make the same
 folders without the tests, dependencies included, for a computer without this checkout.
 
 ## Work on them
 
-The root Nix commands check all four plugins. For additional Persistent reasoning tests, see its
+The root Nix commands check all five plugins. See [Swarm verification](swarm/README.md#verify-a-checkout) for the TLA+ checks and optional live tests. For additional Persistent reasoning tests, see its
 [development instructions](persistent-reasoning/README.md#verify-a-checkout). Versions are pinned in `flake.lock` and the `package-lock.json` files.
 
 | Command | What it does |
@@ -71,10 +71,9 @@ The root Nix commands check all four plugins. For additional Persistent reasonin
 | `nix run .#setup` | Installs the pinned npm packages into the working tree |
 | `nix run .#format` | Formats the code (`nix fmt` formats the Nix files) |
 | `nix run .#check` | Types, lint and Pi Roam's own plugin rules |
-| `nix run .#test` | Every test but those in a browser |
-| `nix run .#test-browser` | Those too: set `CHROMIUM_BIN` to a Chrome executable. The Browser plugin tests run headlessly with disposable profiles. |
+| `nix run .#test` | Offline tests excluding real browsers |
+| `nix run .#test-browser` | Include browser checks with `CHROMIUM_BIN` set to a Chrome executable. The tests use disposable profiles. |
 | `nix flake check` | Check and test on a clean copy, as CI should |
 | `nix develop` | A shell with the tools |
 
-Pi Roam and the test tools are the root's `package.json`. A plugin's own dependencies are installed in its own folder,
-where Pi looks for them: `scheduled-tasks` has one, [croner](https://croner.56k.guru), which reads cron expressions.
+The root package supplies Pi Roam and the test tools. Scheduled tasks uses [croner](https://croner.56k.guru) to read cron expressions. Swarm uses Pi Durable, Pi AI and Chord. Setup installs runtime dependencies inside each plugin folder for Roam. The root also declares Swarm's dependencies for Pi CLI Git installs.

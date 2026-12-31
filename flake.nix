@@ -1,5 +1,5 @@
 {
-  description = "Pi Roam plugins: Browser, Keep awake, Persistent reasoning and Scheduled tasks";
+  description = "Pi Roam plugins: Browser, Keep awake, Persistent reasoning, Scheduled tasks and Swarm";
 
   # Pi Roam needs Node 26.15.1, and nixpkgs-unstable still has 26.15.0. Move this to nixpkgs-unstable once
   # `nix eval --raw github:NixOS/nixpkgs/nixpkgs-unstable#nodejs_26.version` says 26.15.1 or newer.
@@ -14,6 +14,7 @@
         "keep-awake"
         "persistent-reasoning"
         "scheduled-tasks"
+        "swarm"
       ];
       eachSystem =
         f:
@@ -92,7 +93,11 @@
                 cp -R ${source} src
                 chmod -R u+w src
                 cd src
-                ln -s ${tools}/node_modules node_modules
+                # On Darwin, esbuild's resolver can spend minutes reading /nix/store
+                # through the Roam test server's real path. Keep its packages local.
+                ${
+                  if script == "test" && pkgs.stdenv.hostPlatform.isDarwin then "cp -R" else "ln -s"
+                } ${tools}/node_modules node_modules
                 ${withOwnModules name}
                 cd ${name}
                 npm run ${script}
@@ -122,22 +127,35 @@
         {
           packages = lib.genAttrs plugins plugin;
 
-          checks = lib.listToAttrs (
-            lib.concatMap (
-              name:
-              map (script: lib.nameValuePair "${name}-${script}" (npmCheck name script)) [
-                "check"
-                "test"
-              ]
-            ) plugins
-          );
+          checks =
+            lib.listToAttrs (
+              lib.concatMap (
+                name:
+                map (script: lib.nameValuePair "${name}-${script}" (npmCheck name script)) [
+                  "check"
+                  "test"
+                ]
+              ) plugins
+            )
+            // {
+              swarm-spec = pkgs.runCommand "swarm-spec" { nativeBuildInputs = [ pkgs.tlaplus ]; } ''
+                export HOME="$TMPDIR/home"
+                mkdir "$HOME"
+                cp -R ${source}/swarm swarm
+                chmod -R u+w swarm
+                sh swarm/test/spec.sh
+                touch "$out"
+              '';
+            };
 
           apps = {
             # Installs the pinned dependencies into the working tree.
             setup = command "setup" ''
               cd "$(git rev-parse --show-toplevel)"
               npm ci --ignore-scripts --no-audit --no-fund
-              (cd scheduled-tasks && npm ci --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund)
+              for plugin in scheduled-tasks swarm; do
+                (cd "$plugin" && npm ci --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund)
+              done
             '';
             format = command "format" (inEach "format");
             check = command "check" (inEach "check");
@@ -154,6 +172,7 @@
             packages = [
               node
               pkgs.git
+              pkgs.tlaplus
             ];
           };
 

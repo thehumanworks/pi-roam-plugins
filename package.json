@@ -2,15 +2,20 @@
 	"name": "pi-roam-plugins",
 	"private": true,
 	"type": "module",
-	"description": "Keep awake, Scheduled tasks and Persistent reasoning for Pi Roam",
+	"description": "Keep awake, Scheduled tasks, Persistent reasoning and Swarm for Pi Roam",
 	"pi": {
-		"extensions": ["./persistent-reasoning/index.ts"]
+		"extensions": ["./persistent-reasoning/index.ts", "./swarm/index.ts"]
 	},
 	"chord": {
-		"plugins": ["keep-awake", "scheduled-tasks", "persistent-reasoning"]
+		"plugins": ["keep-awake", "scheduled-tasks", "persistent-reasoning", "swarm"]
 	},
 	"engines": {
 		"node": ">=26.15.1"
+	},
+	"dependencies": {
+		"@earendil-works/chord": "1.11.0",
+		"@earendil-works/pi-ai": "1.11.0",
+		"@earendil-works/pi-durable": "1.11.0"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",

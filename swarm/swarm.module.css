@@ -1,0 +1,87 @@
+.trigger,
+.form {
+	color: var(--semantic-color-text-primary);
+	font: 0.8125rem / 1.4 var(--semantic-font-family-ui);
+	font-variant-numeric: tabular-nums;
+}
+
+.trigger,
+.form button,
+.form input {
+	background: transparent;
+	border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+	border-radius: 0.5rem;
+	padding: 0.375rem 0.625rem;
+	min-block-size: 2rem;
+}
+
+.trigger,
+.form button {
+	cursor: pointer;
+	font-weight: 550;
+}
+.trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	padding-inline: 0.75rem;
+}
+
+.trigger span {
+	color: var(--semantic-color-text-secondary);
+	font-weight: 400;
+}
+
+.trigger:hover,
+.trigger[aria-expanded="true"],
+.form button:hover {
+	border-color: currentColor;
+}
+
+.popup.popup {
+	inline-size: min(20rem, var(--available-width));
+	max-block-size: var(--available-height);
+	overflow-y: auto;
+}
+
+.form {
+	display: grid;
+	gap: 0.625rem;
+	margin-block-start: 0.5rem;
+}
+
+.form label,
+.actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.form input,
+.form button {
+	color: inherit;
+	font: inherit;
+}
+
+.form input {
+	inline-size: 7rem;
+	text-align: end;
+}
+.actions {
+	margin-block-start: 0.375rem;
+}
+.actions button[type="submit"] {
+	background: var(--semantic-color-text-primary);
+	color: var(--semantic-color-background-canvas);
+	padding-inline: 1rem;
+}
+
+@media (pointer: coarse) {
+	.trigger,
+	.form button,
+	.form input {
+		min-block-size: 2.75rem;
+	}
+}

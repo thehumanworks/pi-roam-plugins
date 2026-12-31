@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "nothumanwork.swarm",
+	"version": "0.1.0",
+	"title": "Swarm",
+	"description": "Delegate a plan to durable workers, share evidence and review their results.",
+	"requires": ["pi.harness", "pi.mentions", "pi.subagents", "pi.sessions", "pi.transcript"]
+}
