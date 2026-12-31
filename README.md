@@ -12,29 +12,33 @@ Five independent plugins for [Pi Roam](https://pi.dev/roam).
 
 ## Install
 
+To install [Swarm alone from GitHub](swarm/README.md#swarm-only-from-github), use a local checkout. The Git commands below install the repository bundle and need Git, npm and Node 26.15.1+. Choose one source per extension or plugin to avoid duplicates.
+
 ### Pi CLI
 
-Install Persistent reasoning without Pi Roam (Node 22.19+).
+Install [Swarm](swarm/README.md) and [Persistent reasoning](persistent-reasoning/README.md#pi-cli) together from GitHub.
+
+```sh
+pi install git:github.com/thehumanworks/pi-roam-plugins
+```
+
+Run `/swarm limits` and `/persistent status` in a new session to check them. For Persistent reasoning alone, use npm (Node 22.19+).
 
 ```sh
 pi install npm:@nothumanwork/pi-persistent-reasoning
 ```
 
-To follow this repository instead, use `pi install git:github.com/thehumanworks/pi-roam-plugins`
-(Node 26.15.1+). The Git installation loads [Persistent reasoning](persistent-reasoning/README.md#pi-cli) and [Swarm](swarm/README.md) in Pi CLI. Run `/persistent status` and `/swarm limits` in a new session to check them. Choose one source per extension.
-
 ### Pi Roam
 
 In **Plugins → Add plugin**, enter `git:github.com/thehumanworks/pi-roam-plugins` for Keep awake,
 Scheduled tasks, Persistent reasoning and Swarm. You can switch each plugin on or off separately.
-For Browser, [install from a checkout](#install-from-a-checkout). To install the Git source from a terminal, run
+For Browser, [install from a checkout](#install-from-a-checkout). With Pi Roam running, you can also install the Git source from a terminal.
 
 ```sh
 pi-roam plugin install git:github.com/thehumanworks/pi-roam-plugins
 ```
 
 To install and update a plugin individually, use its npm source in **Add plugin** or run the corresponding command.
-Choose either the Git source or the individual packages to avoid duplicate plugins.
 
 ```sh
 pi-roam plugin install npm:@nothumanwork/pi-roam-keep-awake
@@ -72,6 +76,7 @@ The root Nix commands check all five plugins. See [Swarm verification](swarm/REA
 | `nix run .#format` | Formats the code (`nix fmt` formats the Nix files) |
 | `nix run .#check` | Types, lint and Pi Roam's own plugin rules |
 | `nix run .#test` | Offline tests excluding real browsers |
+| `npm run test:github` | Tests both Git installers in temporary profiles using tracked working files. Requires npm registry access. Add `-- --remote` to test the public GitHub repository. |
 | `nix run .#test-browser` | Include browser checks with `CHROMIUM_BIN` set to a Chrome executable. The tests use disposable profiles. |
 | `nix flake check` | Check and test on a clean copy, as CI should |
 | `nix develop` | A shell with the tools |

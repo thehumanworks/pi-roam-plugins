@@ -55,12 +55,14 @@
 		"prepublishOnly": "npm run check && npm test"
 	},
 	"peerDependencies": {
-		"@earendil-works/pi-coding-agent": "^1.4.0",
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*",
 		"@earendil-works/pi-roam": "^1.11.0",
 		"typebox": "*"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-ai": "1.11.0",
 		"@earendil-works/pi-coding-agent": "1.4.0",
 		"@earendil-works/pi-roam": "1.11.0",
 		"@testing-library/dom": "10.4.2",
@@ -73,19 +75,21 @@
 		"typescript": "7.1.1-rc"
 	},
 	"peerDependenciesMeta": {
+		"@earendil-works/pi-ai": {
+			"optional": true
+		},
 		"@earendil-works/pi-coding-agent": {
 			"optional": true
 		},
-		"typebox": {
+		"@earendil-works/pi-roam": {
 			"optional": true
 		},
-		"@earendil-works/pi-roam": {
+		"typebox": {
 			"optional": true
 		}
 	},
 	"dependencies": {
 		"@earendil-works/chord": "1.11.0",
-		"@earendil-works/pi-ai": "1.11.0",
 		"@earendil-works/pi-durable": "1.11.0"
 	}
 }

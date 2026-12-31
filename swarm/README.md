@@ -10,9 +10,50 @@ The command gives the lead guidance and your goal. The model chooses the plan. I
 
 ## Install
 
-From the repository root, run `nix run .#setup`. For Pi CLI, run `pi install "$PWD/swarm"` or try a single session with `pi -e "$PWD/swarm/index.ts"`. For Roam, add the absolute path to `swarm` in **Plugins → Add plugin** and apply. Enable native subagent tools in the session. The session needs permission to use them and spawn agents.
+### From GitHub
 
-Once this version is published, use one installation source per host.
+Use the command for your host. The [GitHub repository](https://github.com/thehumanworks/pi-roam-plugins) requires Git, npm and Node 26.15.1+. You can use it before the npm release. Choose one installation source per host to avoid duplicate tools.
+
+**Pi CLI**
+
+```sh
+pi install git:github.com/thehumanworks/pi-roam-plugins
+```
+
+Start a new Pi session and run `/swarm limits`. This source also loads Persistent reasoning. To update, run `pi update git:github.com/thehumanworks/pi-roam-plugins`.
+
+**Pi Roam**
+
+With Roam running, paste `git:github.com/thehumanworks/pi-roam-plugins` into **Plugins → Add plugin** or run the following command.
+
+```sh
+pi-roam plugin install git:github.com/thehumanworks/pi-roam-plugins
+```
+
+Check that Swarm is on in **Plugins**. Enable native subagent tools in the session and allow the agent to spawn workers. This source also includes Keep awake, Scheduled tasks and Persistent reasoning. You can switch them off individually. To update, run `pi-roam plugin update git:github.com/thehumanworks/pi-roam-plugins`.
+
+### Swarm only from GitHub
+
+Both Git installers operate on the repository root. For just Swarm, keep a checkout and install its runtime dependencies once.
+
+```sh
+git clone --depth 1 https://github.com/thehumanworks/pi-roam-plugins.git
+cd pi-roam-plugins
+(cd swarm && npm ci --omit=dev --legacy-peer-deps --ignore-scripts)
+```
+
+Run the line for your host from that checkout.
+
+```sh
+pi install "$PWD/swarm"
+pi-roam plugin install "$PWD/swarm"
+```
+
+These installs use the local folder. To update, run `git pull --ff-only`, repeat the dependency install and restart Pi CLI or select **Apply** in Roam.
+
+### From npm
+
+Once this version is published, the individual package will also be available through npm.
 
 ```sh
 pi install npm:@nothumanwork/pi-swarm
