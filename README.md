@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-Five independent plugins for [Pi Roam](https://pi.dev/roam).
+Six independent plugins for [Pi Roam](https://pi.dev/roam).
 
 | Folder | Plugin | What it does |
 | --- | --- | --- |
@@ -9,6 +9,9 @@ Five independent plugins for [Pi Roam](https://pi.dev/roam).
 | [`persistent-reasoning`](persistent-reasoning/README.md) | Persistent reasoning | Gives GPT-6.3 Astra a local clock and a per-turn deadline with ChatGPT sign-in. Also works in Pi CLI. |
 | [`scheduled-tasks`](scheduled-tasks/README.md) | Scheduled tasks | Prompts that run by themselves, once or on a schedule |
 | [`swarm`](swarm/README.md) | Swarm | Delegate a plan to durable workers, share findings and review answers. Also adds single-worker delegation to Pi CLI. |
+| [`workflows`](workflows/README.md) | Workflows | Build, run and share visual workflows on desktop, mobile or through a Pi agent |
+
+Each installs, switches off and updates on its own.
 
 ## Install
 
@@ -32,7 +35,7 @@ pi install npm:@nothumanwork/pi-persistent-reasoning
 
 In **Plugins → Add plugin**, enter `git:github.com/thehumanworks/pi-roam-plugins` for Keep awake,
 Scheduled tasks, Persistent reasoning and Swarm. You can switch each plugin on or off separately.
-For Browser, [install from a checkout](#install-from-a-checkout). With Pi Roam running, you can also install the Git source from a terminal.
+For Browser, [install from a checkout](#install-from-a-checkout). For Workflows, use [its own release tag](workflows/README.md) or a checkout. With Pi Roam running, you can also install the Git source from a terminal.
 
 ```sh
 pi-roam plugin install git:github.com/thehumanworks/pi-roam-plugins
@@ -62,12 +65,12 @@ You can share a tab with that session’s agents after signing in. No desktop wi
 For Pi CLI, run `pi install "$PWD/persistent-reasoning"` or `pi install "$PWD/swarm"` from this directory.
 Use just one installation per host.
 
-`nix build .#browser`, `nix build .#keep-awake`, `nix build .#persistent-reasoning`, `nix build .#scheduled-tasks` and `nix build .#swarm` make the same
+`nix build .#browser`, `nix build .#keep-awake`, `nix build .#persistent-reasoning`, `nix build .#scheduled-tasks`, `nix build .#swarm` and `nix build .#workflows` make the same
 folders without the tests, dependencies included, for a computer without this checkout.
 
 ## Work on them
 
-The root Nix commands check all five plugins. See [Swarm verification](swarm/README.md#verify-a-checkout) for the TLA+ checks and optional live tests. For additional Persistent reasoning tests, see its
+The root Nix commands check all six plugins. See [Swarm verification](swarm/README.md#verify-a-checkout) for the TLA+ checks and optional live tests. For additional Persistent reasoning tests, see its
 [development instructions](persistent-reasoning/README.md#verify-a-checkout). Versions are pinned in `flake.lock` and the `package-lock.json` files.
 
 | Command | What it does |
@@ -81,4 +84,6 @@ The root Nix commands check all five plugins. See [Swarm verification](swarm/REA
 | `nix flake check` | Check and test on a clean copy, as CI should |
 | `nix develop` | A shell with the tools |
 
-The root package supplies Pi Roam and the test tools. Scheduled tasks uses [croner](https://croner.56k.guru) to read cron expressions. Swarm uses Pi Durable, Pi AI and Chord. Setup installs runtime dependencies inside each plugin folder for Roam. The root also declares Swarm's dependencies for Pi CLI Git installs.
+The root package supplies Pi Roam and the test tools. Scheduled tasks uses [croner](https://croner.56k.guru) to read cron expressions. Swarm uses Pi Durable, Pi AI and Chord. Workflows uses [React Flow](https://reactflow.dev) for its canvas. Setup installs runtime dependencies inside each plugin folder for Roam. The root also declares Swarm's dependencies for Pi CLI Git installs.
+
+Enable the staged Workflows checks with `git config --local core.hooksPath .githooks` and commit inside `nix develop`.
